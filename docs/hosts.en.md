@@ -197,14 +197,14 @@ cwf host add dsh
 cwf host remove dsh --component preset
 ```
 
-The preset writes both delivery lines at once, because the desktop version switched channels:
+The preset writes both delivery lines at once, because 0.2.x switched channels:
 
 | Location | Applies to | How to enable |
 | --- | --- | --- |
 | `~/.dsh/.agent-presets/cowork-flow/` (or the corresponding directory under `$DSH_HOME`) | DSH 0.1.x / CLI line | Appears directly in the session's preset list; restart and select **Cowork Flow** |
-| `~/.dsh/bundles/cowork-flow/` | DSH 0.2.0+ (desktop) | On the desktop sidebar's Plugins page, enter the absolute path of that directory to install it (the `plugin_manager` tool row is disabled in the desktop host composition and is unavailable in a session), then start a new session |
+| `~/.dsh/bundles/cowork-flow/` | DSH 0.2.x (desktop / CLI profile) | Desktop: on the sidebar's Plugins page, enter the absolute path of that directory to install it (the `plugin_manager` tool row is disabled in the desktop host composition and is unavailable in a session), then start a new session; CLI profile: run `dsh plugin --profile <profile> add <absolute bundle path>`, and the host writes `dsh.profile.bundles` after the package install |
 
-As of 0.2.0 the host no longer reads the `.agent-presets/` directory (its bundled Skill text reads: "Nothing reads that directory any more"), and the preset becomes one declaration line for `@deepseek-ai/dsh-agent-preset` in a bundle patch. The host performs the bundle installation — it runs the package install and writes the profile manifest — so `cwf` only produces the bundle and the installation instructions, and does not rewrite `~/.dsh/profiles/**`. The two lines differ only in the two places where the host API differs: the workflow line (0.1.x `dsh-workflow-worker-thread` / 0.2.0 `dsh-workflow-ptc`) and the persona line's configuration key (0.1.x `text` / 0.2.0 `prefix`), substituted when the bundle is generated; both must match the target line, because a package that cannot be resolved or a configuration key the host rejects makes the host treat the **entire** preset as unavailable. An install without `--force` only adds the missing line and does not overwrite an existing directory.
+As of 0.2.x the host no longer reads the `.agent-presets/` directory (its bundled Skill text reads: "Nothing reads that directory any more"), and the preset becomes one declaration line for `@deepseek-ai/dsh-agent-preset` in a bundle patch. The host performs the bundle installation — it runs the package install and writes the profile manifest — so `cwf` only produces the bundle and the installation instructions, and does not rewrite `~/.dsh/profiles/**`. The two lines differ in the four places where the host API differs: the workflow line (0.1.x `dsh-workflow-worker-thread` / 0.2.x `dsh-workflow-ptc`), the `list-agents` row (0.2.2 merged `list_agents` into the `dsh-tool-subagent-control` main plugin and removed the `./list-agents` subpath export, so bundle generation drops the row; the 0.1.x `.agent-presets` keeps it, while 0.2.0/0.2.1 still export that subpath yet their bundles are generated in the 0.2.2 shape too), the persona line's configuration key (0.1.x `text` / 0.2.x `prefix`, also dropping the `{{cwd}}` variable 0.2.x no longer registers), and the hook specifier (the bundle's relative path becomes a `file:` URL at the install location); these must match the target line, because a package or subpath that cannot be resolved or a configuration key the host rejects makes the host treat the **entire** preset as unavailable. An install without `--force` only adds the missing line and does not overwrite an existing directory.
 
 The preset already includes the workflow-state hook, so the hook component does not need to be installed as well. Use it only when debugging the composition layer's configuration:
 
@@ -213,7 +213,7 @@ cwf host add dsh --component hook
 cwf host remove dsh --component hook
 ```
 
-Whether the hook line enters the agent prompt depends on the version line: in testing, DSH 0.1.1-rc.1 did not collect host-layer sections, so live injection could only come from the preset; 0.2.0-rc.1 (desktop) composes the global-layer sections into every agent prompt (`dsh-scope`'s `layers.merge()` takes the global layer first, and the scope chain then overrides it), so on that version the hook component alone can provide injection. The above is code- and documentation-level evidence; real-session verification still requires one run on the corresponding version.
+Whether the hook line enters the agent prompt depends on the version line: in testing, DSH 0.1.1-rc.1 did not collect host-layer sections, so live injection could only come from the preset; 0.2.2-rc.5 (desktop, from code evidence) composes the global-layer sections into every agent prompt (`dsh-scope`'s `layers.merge()` takes the global layer first, and the scope chain then overrides it), so on that version the hook component alone can provide injection. The above is code- and documentation-level evidence; real-session verification still requires one run on the corresponding version.
 
 ## Kimi Code
 

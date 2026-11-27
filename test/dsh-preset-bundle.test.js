@@ -17,8 +17,15 @@ const PRESET_SRC = join(packageRoot, 'presets', 'dsh');
 // resolves nowhere makes its own line report the whole preset as broken
 // (0.1.x discovery health check) or reject the mount, so each delivered
 // artifact must name only the package its own line ships.
-const PACKAGES_ABSENT_FROM_DSH_0_2_0 = ['@deepseek-ai/dsh-workflow-worker-thread'];
+//
+// 0.2.2 also removed the `dsh-tool-subagent-control/list-agents` subpath and
+// merged `list_agents` into the control plugin's own `apply`; the desktop form
+// must drop that row, while 0.1.2 still exports the subpath and keeps it.
+const PACKAGES_ABSENT_FROM_DSH_0_2 = ['@deepseek-ai/dsh-workflow-worker-thread'];
 const PACKAGES_ABSENT_FROM_DSH_0_1_X = ['@deepseek-ai/dsh-workflow-ptc'];
+const SUBPATHS_ABSENT_FROM_DSH_0_2_2 = [
+  '@deepseek-ai/dsh-tool-subagent-control/list-agents',
+];
 
 
 async function pathExists(target) {
@@ -136,19 +143,19 @@ test('the bundle patch nests the composition under one preset declaration', asyn
   assert.match(patch, /^ {8}plugins:$/m);
   assert.match(presetMeta, /^name: Cowork Flow$/m);
 
-  // Every composition row survives, in order, one level deeper; the workflow
-  // row is the one the desktop rename touches (see the per-line test below).
-  // Every composition row survives, in order, under the one declaration row;
-  // the workflow row is the single rename the desktop needs (see the per-line
-  // test below).
+  // Every composition row survives, in order, one level deeper except the two
+  // the desktop line replaces or drops: the workflow row is renamed, and the
+  // list-agents row 0.2.2 merged into `dsh-tool-subagent-control` disappears.
   const [declarationId, ...bundleIds] = rowIds(patch);
   const sourceIds = rowIds(composition);
+  const removedIds = new Set(['workflow-worker-thread', 'tool-subagent-list-agents']);
   assert.equal(declarationId, 'preset-cowork-flow');
-  assert.equal(bundleIds.length, sourceIds.length);
+  assert.equal(bundleIds.length, sourceIds.length - 1);
   assert.ok(sourceIds.includes('workflow-worker-thread'));
+  assert.ok(sourceIds.includes('tool-subagent-list-agents'));
   assert.deepEqual(
     bundleIds.filter((id) => id !== 'workflow-ptc'),
-    sourceIds.filter((id) => id !== 'workflow-worker-thread')
+    sourceIds.filter((id) => !removedIds.has(id))
   );
   assert.ok(bundleIds.includes('workflow-state-hook'));
 
@@ -170,7 +177,7 @@ test('each delivered line names the workflow package that line ships', async (t)
   const legacy = await readFile(join(legacyDir, 'agent.cordis.yml'), 'utf8');
 
   // The bundle targets the desktop, which dropped the worker-thread package.
-  for (const removed of PACKAGES_ABSENT_FROM_DSH_0_2_0) {
+  for (const removed of PACKAGES_ABSENT_FROM_DSH_0_2) {
     assert.doesNotMatch(patch, new RegExp(removed.replace(/[/@.]/g, '\\$&')));
   }
   // The row that replaced it is what the desktop's own preset mounts.
@@ -183,6 +190,30 @@ test('each delivered line names the workflow package that line ships', async (t)
   }
   assert.match(legacy, /^ +- id: workflow-worker-thread$/m);
   assert.match(legacy, /^ +name: '@deepseek-ai\/dsh-workflow-worker-thread'$/m);
+});
+
+
+test('the desktop line drops the list-agents row 0.2.2 merged into its control plugin', async (t) => {
+  const { legacyDir, bundleDir } = await withDshHome(t);
+
+  await runInstallDshPreset([]);
+
+  const patch = await readFile(join(bundleDir, 'cordis.patch.yml'), 'utf8');
+  const legacy = await readFile(join(legacyDir, 'agent.cordis.yml'), 'utf8');
+
+  // 0.2.2 removed the subpath export; keeping the row would make the desktop
+  // fail the whole preset at mount time with ERR_PACKAGE_PATH_NOT_EXPORTED.
+  for (const removed of SUBPATHS_ABSENT_FROM_DSH_0_2_2) {
+    assert.doesNotMatch(patch, new RegExp(removed.replace(/[/@.]/g, '\\$&')));
+  }
+  assert.doesNotMatch(patch, /tool-subagent-list-agents/);
+
+  // 0.1.2 still exports it, so the legacy directory keeps the row it reads.
+  assert.match(legacy, /^ +- id: tool-subagent-list-agents$/m);
+  assert.match(
+    legacy,
+    /^ +name: '@deepseek-ai\/dsh-tool-subagent-control\/list-agents'$/m
+  );
 });
 
 
@@ -239,10 +270,11 @@ test('the two lines differ only in the rows the host APIs force them to', async 
   // The directory line is the source file, whole.
   assert.equal(legacy, source);
 
-  // The desktop line edits three rows — the workflow row the two lines ship
-  // under different names, the persona config key their schemas disagree on,
+  // The desktop line edits four rows — the workflow row the two lines ship
+  // under different names, the list-agents row 0.2.2 merged into its control
+  // plugin (dropped here), the persona config key their schemas disagree on,
   // and the hook specifier that has no file to resolve against in a bundle.
-  // Any fourth difference is drift no line needs.
+  // Any further difference is drift no line needs.
   const sourceRows = rowBlocks(source);
   const desktopRows = rowBlocks(patch);
   desktopRows.delete('preset-cowork-flow');
@@ -252,10 +284,18 @@ test('the two lines differ only in the rows the host APIs force them to', async 
     const delivered = desktopRows.get(renamed(id));
     return delivered === undefined || sourceRows.get(id).join('\n') !== delivered.join('\n');
   });
-  assert.deepEqual(changed.sort(), ['persona', 'workflow-state-hook', 'workflow-worker-thread']);
+  assert.deepEqual(changed.sort(), [
+    'persona',
+    'tool-subagent-list-agents',
+    'workflow-state-hook',
+    'workflow-worker-thread'
+  ]);
   assert.deepEqual(
     [...desktopRows.keys()].sort(),
-    [...sourceRows.keys()].map(renamed).sort()
+    [...sourceRows.keys()]
+      .map(renamed)
+      .filter((id) => id !== 'tool-subagent-list-agents')
+      .sort()
   );
 });
 

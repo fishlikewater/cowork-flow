@@ -56,10 +56,11 @@ test('install-dsh-preset copies the preset into the DSH root without skills', as
     }
   });
 
-  await runInstallDshPreset([]);
+  const output = await captureConsole(() => runInstallDshPreset([]));
 
   const dest = join(dshHome, '.agent-presets', PRESET_ID);
   assert.equal(await pathExists(join(dest, 'agent.cordis.yml')), true);
+  assert.match(output, /DSH 0\.2\.x \(desktop\/profile\)/);
   assert.equal(await pathExists(join(dest, 'preset.yml')), true);
 
   const installed = await readFile(join(dest, 'agent.cordis.yml'), 'utf8');
@@ -146,6 +147,7 @@ test('install-dsh-preset --dry-run writes nothing', async (t) => {
   const output = await captureConsole(() => runInstallDshPreset(['--dry-run']));
 
   assert.match(output, /\[dry-run\]/);
+  assert.match(output, /DSH 0\.2\.x \(desktop\/profile\)/);
   assert.equal(await pathExists(join(dshHome, '.agent-presets', PRESET_ID)), false);
 });
 

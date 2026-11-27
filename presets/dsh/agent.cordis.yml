@@ -13,27 +13,32 @@
 # capability model; this file is the DSH-side composition it describes.
 #
 # Version basis: the 0.1.x line. This file is what DSH 0.1.x reads as a preset
-# directory (`$DSH_HOME/.agent-presets/<id>/`), and the 0.2.0 bundle is
-# generated from it. Each delivered form must name only the packages its own
-# line ships and carry only the config keys that line's schema accepts — either
-# mistake makes that line fail the whole preset, not just the row. The lines
-# disagree in two places: 0.1.x mounts `dsh-workflow-worker-thread`, which 0.2.0
-# dropped for `dsh-workflow-ptc`, and this `dsh-persona` row is a single
-# `text`, where 0.2.0 requires `prefix` (plus optional `suffix`). The bundle
-# generator performs both rewrites, and a third: the hook specifier becomes a
-# `file:` URL of the installed copy.
+# directory (`$DSH_HOME/.agent-presets/<id>/`), and the 0.2.x bundle is
+# generated from it. Each delivered form must name only the packages and
+# subpaths its own line ships and carry only the config keys that line's schema
+# accepts — either mistake makes that line fail the whole preset, not just the
+# row. The lines disagree in three places: 0.1.x mounts
+# `dsh-workflow-worker-thread`, which 0.2.x dropped for `dsh-workflow-ptc`;
+# this `dsh-persona` row is a single `text`, where 0.2.x requires `prefix`
+# (plus optional `suffix`); and 0.2.2 merged `list_agents` into
+# `dsh-tool-subagent-control`'s own `apply` and removed the
+# `./list-agents` subpath export, so the bundle drops that row while this file
+# keeps it for 0.1.x. The bundle generator performs those rewrites, and a
+# fourth difference: the hook specifier becomes a `file:` URL of the installed
+# copy.
 #
 # Deliberate drift from the 0.1.x `standard` (0.1.2-rc.1), besides the
 # cowork-flow persona and the `workflow-state-hook` row: `tool-subagent` drops
 # `modelSelectionSettings`, the codex / claude-code rows use
 # `enableRunInBackground: false` where the standard takes the `backgroundMode`
 # default, `tool-web` sets `fetch: false`, and `command-goal` is not mounted.
-# Rows the 0.2.0 `standard` adds over its 0.1.x counterpart (`present`,
-# `tool-plugin-manager`) are absent from this preset on either line.
+# Rows the 0.2.x `standard` adds over its 0.1.x counterpart (`time-context`,
+# `tool-schedule`, `present`, `tool-office`, `tool-plugin-manager` /
+# `tool-plugin-market`) are absent from this preset on either line.
 
 # ── identity ────────────────────────────────────────────────────────────────
 
-# 0.1.x's persona schema: one `text`. 0.2.0 takes `prefix`/`suffix`, so the
+# 0.1.x's persona schema: one `text`. 0.2.x takes `prefix`/`suffix`, so the
 # bundle moves this wording to `prefix` unchanged (see the header).
 - id: persona
   name: '@deepseek-ai/dsh-persona'

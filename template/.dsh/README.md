@@ -38,20 +38,20 @@ cwf host remove dsh --component hook         # 卸载托管行（插件文件另
 | DSH | 行为 | 备注 |
 | --- | --- | --- |
 | 0.1.1-rc.1（实测） | host 层 section 不被 agent 提示组装收集 | 该版本下实时注入只能靠预设 |
-| 0.2.0-rc.1（桌面版，按代码取证） | 全局层 section 会进入每次组装，agent 作用域同名覆盖 | `dsh-scope` 的 `layers.merge()` 先取全局层再用作用域链覆盖；`system-prompt` 行本身在 host 层（`dsh-base`） |
+| 0.2.2-rc.5（桌面版，按代码取证） | 全局层 section 会进入每次组装，agent 作用域同名覆盖 | `dsh-scope` 的 `layers.merge()` 先取全局层再用作用域链覆盖；`system-prompt` 行本身在 host 层（`dsh-base`） |
 
-## 预设的两条交付线（0.2.0 起）
+## 预设的两条交付线（0.2.x 起）
 
 `cwf host add dsh --component preset` 同时写两个位置，因为桌面版换了通道：
 
 | 位置 | 适用 | 启用方式 |
 | --- | --- | --- |
 | `$DSH_HOME/.agent-presets/cowork-flow/` | DSH 0.1.x / CLI 线 | 直接出现在会话的预设列表里 |
-| `$DSH_HOME/bundles/cowork-flow/` | DSH 0.2.0+（桌面版） | 在桌面版侧边栏的 Plugins 页里填入该目录的绝对路径安装（`plugin_manager` 工具行在桌面宿主的组合里是禁用行，会话中不可用），再开新会话 |
+| `$DSH_HOME/bundles/cowork-flow/` | DSH 0.2.x（桌面版 / CLI profile） | 桌面版：侧边栏 Plugins 页填该目录的绝对路径（`plugin_manager` 工具行在桌面宿主的组合里是禁用行，会话中不可用），再开新会话；CLI profile：`dsh plugin --profile <profile> add <bundle 绝对路径>`，宿主跑完 pnpm 后自动写入 `dsh.profile.bundles` |
 
-0.2.0 起预设不再是目录，而是 bundle patch 里 `@deepseek-ai/dsh-agent-preset` 的一条声明行；宿主自带技能已注明 legacy 目录 "Nothing reads that directory any more"。bundle 的安装动作由宿主完成（它会跑包安装并写 profile 清单），因此 `cwf` 只产出 bundle 与安装指令，不改写 `~/.dsh/profiles/**`。
+0.2.x 起预设不再是目录，而是 bundle patch 里 `@deepseek-ai/dsh-agent-preset` 的一条声明行；`.agent-presets` 只服务 0.1.x（0.2.x 宿主原文 "Nothing reads that directory any more"）。bundle 的安装动作由宿主完成（它会跑包安装并写 profile 清单），因此 `cwf` 只产出 bundle 与安装指令，不改写 `~/.dsh/profiles/**`。
 
-两条线的内容只差宿主 API 不同的两处：工作流行（0.1.x 用 `@deepseek-ai/dsh-workflow-worker-thread`，0.2.0 用 `@deepseek-ai/dsh-workflow-ptc`，bundle 生成时替换）和 persona 行的配置键（0.1.x 的 `dsh-persona` 是单个 `text`，0.2.0 要求 `prefix`／可选 `suffix`；bundle 把同一段文字移到 `prefix`）。这两处必须与目标线的包集合和 schema 一致——包解析不到、或配置键不被接受，宿主会把**整个**预设判为不可用（0.1.x 的预设发现会标注 "names a plugin that cannot be resolved"，0.2.0 则在挂载时校验失败并标记 broken），不是只丢那一行。
+两条线的内容只差宿主 API 不同的四处：工作流行（0.1.x 用 `@deepseek-ai/dsh-workflow-worker-thread`，0.2.x 用 `@deepseek-ai/dsh-workflow-ptc`，bundle 生成时替换）、`list-agents` 行（0.2.2 把 `list_agents` 合入 `dsh-tool-subagent-control` 主插件并删除 `./list-agents` 子路径导出，bundle 生成时删除；0.2.0/0.2.1 仍导出，0.1.x 保留该行）、persona 行的配置键（0.1.x 的 `dsh-persona` 是单个 `text`，0.2.x 要求 `prefix`／可选 `suffix`；bundle 把同一段文字移到 `prefix`，并删除 0.2.x 未注册的 `{{cwd}}` 变量）和 hook specifier（bundle 内的 `./plugins/workflow-state.js` 改成安装位置的 `file:` URL）。这四处必须与目标线的包集合、子路径导出和 schema 一致——包或子路径解析不到、配置键不被接受，宿主会把**整个**预设判为不可用（0.1.x 的预设发现会标注 "names a plugin that cannot be resolved"，0.2.x 则在挂载时校验失败并标记 broken），不是只丢那一行。
 
 `$DSH_HOME/bundles/cowork-flow/` 由 `cwf` 管理，请不要改名或手工编辑：目录名、包名与声明行 id 同源于同一个标识，改名会让卸载认不出来、重装另生成一份。要停用请先在 DSH 的插件管理器里 drop 掉 bundle，再运行 `cwf host remove dsh --component preset`。
 

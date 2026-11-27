@@ -685,10 +685,10 @@ test('init uses platform selector and then prompts for developer', async (t) => 
 
   assert.equal(code, 0);
   assert.match(selectorCalls[0].message, /Select hosts/);
-  assert.equal(selectorCalls[0].choices.length, 7);
+  assert.equal(selectorCalls[0].choices.length, 8);
   assert.deepEqual(
     selectorCalls[0].choices.map((choice) => choice.value),
-    ['codex', 'opencode', 'claude-code', 'dsh', 'zcode', 'kimi-code', 'qoder']
+    ['codex', 'opencode', 'claude-code', 'dsh', 'zcode', 'kimi-code', 'qoder', 'pi']
   );
   assert.match(prompts[0], /Project language/);
   assert.match(prompts[1], /Developer name/);

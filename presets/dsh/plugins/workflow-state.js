@@ -8,7 +8,7 @@
 // (adapters/host/workflow_state_hook.py), so the injected
 // content is structurally identical across hosts.
 //
-// Refreshed per user message (`agent/created` on 0.2.0, its former name
+// Refreshed per user message (`agent/created` on 0.2.x, its former name
 // `agent/session-start` on 0.1.x, `agent/inbox/claimed` for each new one)
 // and after lifecycle commands settle (`tools/result`), then cached
 // per agent; each prompt assembly re-renders the cached
@@ -16,6 +16,9 @@
 // accumulation across turns or steps. Between refreshes
 // the text is byte-stable, so the static prompt prefix
 // stays cacheable.
+//
+// The session working directory comes from `agent.session.header.cwd`: a
+// live DSH Agent exposes its Session, not a top-level `cwd` property.
 //
 // It also carries the editor-phase scope advisory on the finished tool
 // result (`tools/post-execute`): one line when an edited file is outside
@@ -420,6 +423,19 @@ function noticeMessage(text) {
 }
 
 
+/**
+ * The working directory of the session an Agent drives.
+ *
+ * DSH's Agent exposes its Session, not a top-level `cwd` property: both the
+ * 0.1.x and 0.2.x lines keep the directory on `session.header`, and the
+ * host's own `{{cwd}}` prompt variable resolves it the same way. Reading
+ * `agent.cwd` is always empty on a live Agent.
+ */
+function sessionCwd(agent) {
+  return (agent && agent.session && agent.session.header && agent.session.header.cwd) || '';
+}
+
+
 export function apply(ctx) {
   // One cache entry per agent: { text, inflight, queued,
   // full }. `full` picks the digest shape for the next
@@ -428,7 +444,7 @@ export function apply(ctx) {
   const states = new WeakMap();
 
   const refresh = (agent, full = true) => {
-    const cwd = agent && agent.cwd;
+    const cwd = sessionCwd(agent);
     if (!cwd) {
       return;
     }
@@ -485,12 +501,13 @@ export function apply(ctx) {
     const downstream = await next();
     const agent = exec && exec.agent;
     const filePath = editedFilePath(exec);
-    if (!agent || !agent.cwd || !filePath) {
+    const cwd = sessionCwd(agent);
+    if (!agent || !cwd || !filePath) {
       return downstream;
     }
     let warning = '';
     try {
-      warning = await runEditScopeCheck(agent.cwd, filePath);
+      warning = await runEditScopeCheck(cwd, filePath);
     } catch {
       warning = '';
     }

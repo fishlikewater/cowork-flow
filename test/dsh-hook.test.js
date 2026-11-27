@@ -357,6 +357,11 @@ test('isLifecycleCommand recognises workflow lifecycle invocations', () => {
   assert.equal(isLifecycleCommand(42), false);
 });
 
+function agentAt(cwd) {
+  return { session: { header: { cwd } } };
+}
+
+
 function createFakeCtx() {
   const handlers = new Map();
   let section;
@@ -411,7 +416,7 @@ test('apply wires every refresh event and registers the workflow-state section',
   assert.equal(definition.order, 1000);
   // No agent has been refreshed yet, so prompt assembly must get an empty
   // section instead of an exception.
-  assert.equal(definition.text({ agent: { cwd: process.cwd() } }), '');
+  assert.equal(definition.text({ agent: agentAt(process.cwd()) }), '');
   assert.equal(definition.text(undefined), '');
 });
 
@@ -423,7 +428,7 @@ test('apply degrades silently when the session cwd is not a cowork-flow root', a
   });
   const { ctx, handlers, section } = createFakeCtx();
   apply(ctx);
-  const agent = { cwd: dir };
+  const agent = agentAt(dir);
 
   handlers.get('agent/session-start')({ agent });
   await new Promise((resolve) => { setTimeout(resolve, 300); });
@@ -438,7 +443,7 @@ test(
     const project = await createWorkflowProject(t);
     const { ctx, handlers, section } = createFakeCtx();
     apply(ctx);
-    const agent = { cwd: project };
+    const agent = agentAt(project);
     const sessionStart = handlers.get('agent/session-start');
 
     sessionStart({ agent });
@@ -456,6 +461,26 @@ test(
     assert.match(second, /<cowork-runtime host="dsh"/);
   }
 );
+
+
+test('hook reads the session header cwd, not a legacy agent.cwd property', async (t) => {
+  const project = await createWorkflowProject(t);
+  const { ctx, handlers, section } = createFakeCtx();
+  apply(ctx);
+  const sessionStart = handlers.get('agent/session-start');
+
+  // Older tests mocked `{ agent: { cwd } }`; DSH's live Agent has no such
+  // property, so that shape must stay inert rather than masking the bug.
+  const legacy = { cwd: project };
+  sessionStart({ agent: legacy });
+  await new Promise((resolve) => { setTimeout(resolve, 300); });
+  assert.equal(section().text({ agent: legacy }), '');
+
+  const agent = agentAt(project);
+  sessionStart({ agent });
+  await waitFor(() => section().text({ agent }) !== '', 'workflow-state from session header cwd');
+  assert.match(section().text({ agent }), /<workflow-state/);
+});
 
 
 // A project with one in-progress task, a single-file whitelist, and the main
@@ -559,16 +584,25 @@ test('apply merges the edit-scope notice into the finished tool result', async (
   // Non-edit tools never spawn the checker, and the downstream decision rides
   // through untouched.
   const untouched = await postExecute(
-    { agent: { cwd: project }, name: 'bash', arguments: {} },
+    { agent: agentAt(project), name: 'bash', arguments: {} },
     null,
     async () => ({ kind: 'accept', additionalContexts: [{ id: 'downstream' }] })
   );
   assert.deepEqual(untouched, { kind: 'accept', additionalContexts: [{ id: 'downstream' }] });
 
+  // The legacy `{ agent: { cwd } }` shape has no session working directory, so
+  // the scope checker must stay inert; the downstream decision is untouched.
+  const legacy = await postExecute(
+    { agent: { cwd: project }, name: 'write', arguments: { file_path: 'src/outside.py' } },
+    null,
+    async () => ({ kind: 'accept', additionalContexts: [{ id: 'downstream' }] })
+  );
+  assert.deepEqual(legacy, { kind: 'accept', additionalContexts: [{ id: 'downstream' }] });
+
   // An out-of-scope edit adds one plugin notice ahead of the downstream
   // contexts; the downstream result itself is preserved.
   const result = await postExecute(
-    { agent: { cwd: project }, name: 'write', arguments: { file_path: 'src/outside.py' } },
+    { agent: agentAt(project), name: 'write', arguments: { file_path: 'src/outside.py' } },
     null,
     async () => ({ kind: 'accept', additionalContexts: [{ id: 'downstream' }] })
   );

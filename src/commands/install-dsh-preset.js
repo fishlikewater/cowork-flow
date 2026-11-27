@@ -18,20 +18,26 @@ const BUNDLE_PACKAGE_NAME = `@cowork-flow/dsh-${PRESET_ID}-preset`;
 const BUNDLE_DEFAULT_ORDER = 10;
 // What the desktop line needs the bundle to say differently. The composition is
 // written for 0.1.x — that line reads it verbatim as a preset directory — and
-// the two lines' host APIs disagree in two places, both fatal if missed: a row
-// naming a package its line lacks, or carrying a config key its line's schema
-// rejects, fails the whole preset there rather than that one row.
+// the two lines' host APIs disagree in three places, all fatal if missed: a row
+// naming a package or subpath its line lacks, or carrying a config key its
+// line's schema rejects, fails the whole preset there rather than that one row.
 const DESKTOP_ROW_SWAP = {
   from: { id: 'workflow-worker-thread', name: '@deepseek-ai/dsh-workflow-worker-thread' },
   to: { id: 'workflow-ptc', name: '@deepseek-ai/dsh-workflow-ptc' },
 };
-// 0.2.0's `dsh-persona` takes `prefix`/`suffix` where 0.1.x takes one `text`.
+// 0.2.x's `dsh-persona` takes `prefix`/`suffix` where 0.1.x takes one `text`.
 // Its persona section resolves only `provider`/`model` — the working directory
 // arrives as user-role context from `dsh-working-directory` — so the 0.1.x
 // `{{cwd}}` clause is dropped; 0.1.x resolves that variable from the agent's
 // workspace.
 const DESKTOP_PERSONA_KEY = /(- id: persona\n(?:.*\n)*? {4})text: /;
 const DESKTOP_CWD_CLAUSE = ' Your working directory is {{cwd}}.';
+// 0.2.2 merged `list_agents` into `dsh-tool-subagent-control`'s own `apply` and
+// removed the `./list-agents` subpath export. A row still naming that subpath
+// fails the whole preset at import on 0.2.2; 0.1.x keeps the row because its
+// control plugin does not register the tool itself.
+const DESKTOP_LIST_AGENTS_ROW =
+  /^[ \t]*- id: tool-subagent-list-agents\n[ \t]*name: '@deepseek-ai\/dsh-tool-subagent-control\/list-agents'\n(?:\n)?/m;
 
 // Rendered by `host add`/`host remove`; the installer's
 // own vocabulary.
@@ -99,7 +105,8 @@ function toDesktopComposition(text) {
       `name: '${DESKTOP_ROW_SWAP.to.name}'`
     )
     .replace(DESKTOP_PERSONA_KEY, '$1prefix: ')
-    .replace(DESKTOP_CWD_CLAUSE, '');
+    .replace(DESKTOP_CWD_CLAUSE, '')
+    .replace(DESKTOP_LIST_AGENTS_ROW, '');
 }
 
 
@@ -229,7 +236,7 @@ export async function runInstallDshPreset(args = []) {
   if (dryRun) {
     console.log('[dry-run] Would install DSH preset:');
     console.log(`  DSH 0.1.x (CLI line): ${PRESET_SRC} -> ${destDir}`);
-    console.log(`  DSH 0.2.0+ (desktop): bundle -> ${bundleDir}`);
+    console.log(`  DSH 0.2.x (desktop/profile): bundle -> ${bundleDir}`);
     // The bundle needs one host-side step; name it here too, or the preview
     // hides the only manual part of the install.
     console.log('    Then install it from DSH\'s plugin manager:');
@@ -262,7 +269,7 @@ export async function runInstallDshPreset(args = []) {
   }
 
   // Only what is missing gets written. A legacy-only install is the state every
-  // pre-0.2.0 user upgrades from, and rewriting that directory would drop
+  // pre-0.2.x user upgrades from, and rewriting that directory would drop
   // whatever they added to it — an install without --force never overwrites.
   if (force || !legacyPresent) {
     await writePresetDir(destDir, version);
@@ -277,7 +284,7 @@ export async function runInstallDshPreset(args = []) {
   // The host owns bundle installation (it runs the package install and writes
   // the profile), and the desktop disables the `plugin_manager` tool row, so
   // the Plugins page is the path that actually works there.
-  console.log(`  DSH 0.2.0+ (desktop): ${bundleDir}${bundlePresent && !force ? ' (kept)' : ''}`);
+  console.log(`  DSH 0.2.x (desktop/profile): ${bundleDir}${bundlePresent && !force ? ' (kept)' : ''}`);
   console.log('    Install it from DSH\'s plugin manager:');
   console.log('      desktop - the Plugins page in the sidebar, entering that absolute path');
   console.log('    Then start a new session; running sessions keep the plugins they started with.');
