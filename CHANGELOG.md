@@ -4,10 +4,21 @@
 
 ### Added
 
+## [2.8.2] - 2026-11-30
+
+### Added
+
+- **Pi / Cindy 宿主支持**：新增 `pi` 宿主身份（`pi` 前缀、`pi.extension` adapter、`PI_SESSION_ID`）、host-assets 能力矩阵与 `cwf host add pi` 安装器；Pi 扩展在 `before_agent_start` 调用 `inject.py --host pi`，仅在状态变化时注入工作流上下文；`doctor` 增加 Pi 扩展检查，`docs/hosts.md` 补充 Cindy 走 Pi 通道的安装说明。
+
 ### Changed
 
 - **方向文档对齐 2.8.x 交付现状**：`docs/direction.md` 与英文对页把「团队协作基线」从规划中、已立项改为已交付，标明运行时忽略卫生、悬空绑定降级与团队协作文档在 2.7.2 发布、分支锚定任务租约在 2.7.4 发布；移除对未入库、现已不存在的调研存档的引用，调研结论以方向文档条目为准。
 - **租约未决项收口**：`docs/direction.md` 与英文对页记录 2026-11-25 的裁决——四个未决项均不新增机制：跨机器 handoff 已由 `--adopt` 覆盖，租约过期语义、`task.json` 三方合并、显式 claim/release 命令三项维持现状并各记触发条件；无行为变更。
+
+### Fixed
+
+- **Pi 扩展在未初始化目录注入 `not_initialized` 体**：无 `.cowork-flow` 根时，`inject.py --host pi` 输出与 zcode/opencode 一致的固定文本，机器级扩展直接注入同一文本（与 Python 常量逐字节一致），重复调用不重复注入。
+- **DSH 0.2.2 预设与 workflow-state hook 适配**：bundle 生成时删除 0.2.2 已移除的 `list-agents` 子路径行（0.1.x `.agent-presets` 保留）；hook 从 `agent.session.header.cwd` 取工作目录，恢复状态注入与 edit-scope 告警；README 与中英 `docs/hosts.md` 同步 0.2.x 四处差异与 CLI profile 安装。
 
 ## [2.8.1] - 2026-11-23
 
@@ -570,7 +581,8 @@
 
 此版本未保留本地条目正文，详情见 [GitHub Release](https://github.com/fishlikewater/cowork-flow/releases/tag/v0.0.47)。
 
-[Unreleased]: https://github.com/fishlikewater/cowork-flow/compare/v2.8.0...HEAD
+[Unreleased]: https://github.com/fishlikewater/cowork-flow/compare/v2.8.2...HEAD
+[2.8.2]: https://github.com/fishlikewater/cowork-flow/compare/v2.8.1...v2.8.2
 [2.8.1]: https://github.com/fishlikewater/cowork-flow/compare/v2.8.0...v2.8.1
 [2.8.0]: https://github.com/fishlikewater/cowork-flow/compare/v2.7.5...v2.8.0
 [2.7.5]: https://github.com/fishlikewater/cowork-flow/compare/v2.7.4...v2.7.5
