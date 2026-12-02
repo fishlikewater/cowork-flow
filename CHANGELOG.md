@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+### Added
+
 ## [2.9.0] - 2026-12-02
 
 ### Added
