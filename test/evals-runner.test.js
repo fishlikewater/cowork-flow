@@ -76,7 +76,7 @@ test('host runs under an isolated config home', { timeout: 60000 }, () => {
       runId: 't1',
       runsDir: join(root, 'runs'),
       argsBuilder: (model, prompt) => [
-        join(here, 'fixtures', 'fake-host', 'opencode-fake.js'),
+        join(repoRoot, 'evals', 'fixtures', 'fake-host', 'opencode-fake.js'),
         'run', '--format', 'json', '--model', model, prompt,
       ],
     })
