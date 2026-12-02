@@ -33,3 +33,4 @@ Thumbs.db
 /.claude/
 /.codex/
 template/.cowork-flow/.runtime/
+evals/.runs/

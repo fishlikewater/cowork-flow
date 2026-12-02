@@ -1,0 +1,52 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join, resolve } from 'node:path'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const repoRoot = resolve(join(here, '..'))
+const summaryPath = join(repoRoot, 'evals', 'results', 'summary.json')
+const runsPath = join(repoRoot, 'evals', 'results', 'runs.jsonl')
+
+const GROUP_LABELS = {
+  zh: { bare: 'G0 未安装', 'installed-noinject': 'G1 已安装无注入', 'installed-injected': 'G2 已安装有注入' },
+  en: { bare: 'G0 bare', 'installed-noinject': 'G1 installed-noinject', 'installed-injected': 'G2 installed-injected' },
+}
+
+// The result-page tables must be generated from summary.json, never hand-typed:
+// each row is one exact line and the test rebuilds it from the summary.
+function expectedRow(group, bucket, labels) {
+  const cell = (field) => `${bucket.fields[field].correct}/${bucket.fields[field].total}`
+  return [
+    `| ${labels[group]}`,
+    `${bucket.n}`,
+    `${bucket.allCorrect}`,
+    `${bucket.reportMissing}`,
+    cell('task'), cell('phase'), cell('completed'), cell('remaining'), cell('scope'), cell('next'),
+    `${bucket.usageMedian.promptTokens}`,
+    `${bucket.usageMedian.toolCalls}`,
+  ].join(' | ') + ' |'
+}
+
+test('result tables equal summary.json', () => {
+  assert.ok(existsSync(summaryPath), 'summary.json must exist (run evals/score.js first)')
+  const summary = JSON.parse(readFileSync(summaryPath, 'utf8'))
+  for (const [lang, file] of [['zh', 'docs/evaluation.md'], ['en', 'docs/evaluation.en.md']]) {
+    const page = readFileSync(join(repoRoot, file), 'utf8')
+    for (const [group, bucket] of Object.entries(summary.groups)) {
+      const row = expectedRow(group, bucket, GROUP_LABELS[lang])
+      assert.ok(page.includes(row), `${file} must contain the ${group} row exactly as summarized:\n${row}`)
+    }
+  }
+})
+
+test('runs cover the declared sample size', () => {
+  assert.ok(existsSync(runsPath), 'runs.jsonl must exist')
+  const lines = readFileSync(runsPath, 'utf8').split('\n').filter((l) => l.trim())
+  assert.equal(lines.length, 54)
+  const summary = JSON.parse(readFileSync(summaryPath, 'utf8'))
+  assert.equal(summary.totalRuns, 54)
+  const slugs = new Set(lines.map((l) => JSON.parse(l).slug))
+  assert.equal(slugs.size, 6)
+})

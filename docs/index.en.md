@@ -15,6 +15,7 @@ If this is your first time installing and using cowork-flow, read [README](../RE
 | Contribute to project development | [Contributing](../CONTRIBUTING.en.md) | Local setup, code conventions, tests, and PR checks |
 | Understand the test and release process | [Release and maintenance](release.en.md) | Test layers, CI, version releases, and maintainer commands |
 | Understand project direction and version planning | [Direction](direction.en.md) | The positioning statement, settled trade-offs, the version mainline, and open items |
+| Whether installing helps at all | [Evaluation](evaluation.en.md) | Groups, unified prompt, scoring rules and results of the recovery experiment |
 | See what changed in a given version | [Changelog](../CHANGELOG.md) (Chinese) | Feature changes, fixes, and migration notes recorded by version |
 
 ## Common reading paths

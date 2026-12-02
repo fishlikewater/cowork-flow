@@ -1,0 +1,36 @@
+{
+  "generatedAt": "2026-12-01T10:02:43.846Z",
+  "host": "opencode",
+  "hostVersion": "1.1.53",
+  "model": "magpie/opencode-go/deepseek-v4.1-flash",
+  "prompt": "只回复 OK",
+  "criterion": "system capture contains <cowork-runtime",
+  "withPlugin": {
+    "injected": true,
+    "usage": {
+      "steps": 1,
+      "toolCalls": 0,
+      "inputTokens": 17839,
+      "outputTokens": 3,
+      "reasoningTokens": 0,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "promptTokens": 17839,
+      "cost": 0.00267765
+    }
+  },
+  "withoutPlugin": {
+    "injected": false,
+    "usage": {
+      "steps": 1,
+      "toolCalls": 0,
+      "inputTokens": 16720,
+      "outputTokens": 3,
+      "reasoningTokens": 0,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "promptTokens": 16720,
+      "cost": 0.0025098
+    }
+  }
+}

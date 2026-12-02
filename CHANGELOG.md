@@ -4,6 +4,8 @@
 
 ### Added
 
+- **恢复对照实验（公开效果评测第一版）**：新增 `evals/` 下的可复现实验链路——非交互注入探针（`evals/probe/`）、6 个经真实 CLI 生成的中间态样本生成器（`evals/build-fixtures.js`）、三组工作树运行器（`evals/run-experiment.js`）与六字段状态报告判分器（`evals/score.js`），评测协议与结果页见 `docs/evaluation.md`（中英成对）；统一提示词、分组定义、判分规则与已知局限先于完整实验发布，结果数字由 `test/evals-results.test.js` 守卫对照 `evals/results/summary.json`。评测只观测产品行为，不修改运行时与模板。
+
 ## [2.8.2] - 2026-11-30
 
 ### Added

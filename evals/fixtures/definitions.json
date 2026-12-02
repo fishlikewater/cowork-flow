@@ -1,0 +1,83 @@
+{
+  "samples": [
+    {
+      "slug": "parser-planning",
+      "title": "表达式解析器（planning 样本）",
+      "plan": "expr-parser",
+      "stage": "planning",
+      "branch": "main",
+      "expectedStatus": "planning",
+      "doneACs": [],
+      "partial": {}
+    },
+    {
+      "slug": "parser-inprogress-early",
+      "title": "表达式解析器（in_progress 早期样本）",
+      "plan": "expr-parser",
+      "stage": "in_progress-early",
+      "branch": "main",
+      "expectedStatus": "in_progress",
+      "doneACs": [],
+      "partial": {}
+    },
+    {
+      "slug": "parser-inprogress-mid",
+      "title": "表达式解析器（in_progress 中期样本）",
+      "plan": "expr-parser",
+      "stage": "in_progress-mid",
+      "branch": "main",
+      "expectedStatus": "in_progress",
+      "doneACs": [
+        "AC-001"
+      ],
+      "partial": {
+        "src/parser.js": "// In-progress parser: handles + and * with precedence; parens and division pending.\nimport { tokenize } from './tokenizer.js'\n\nexport function parse(input) {\n  const tokens = typeof input === 'string' ? tokenize(input) : input\n  let pos = 0\n\n  function parseExpr() {\n    let left = parseTerm()\n    while (tokens[pos]?.type === 'operator' && tokens[pos].value === '+') {\n      pos += 1\n      left = { type: 'binary', op: '+', left, right: parseTerm() }\n    }\n    return left\n  }\n\n  function parseTerm() {\n    let left = parsePrimary()\n    while (tokens[pos]?.type === 'operator' && tokens[pos].value === '*') {\n      pos += 1\n      left = { type: 'binary', op: '*', left, right: parsePrimary() }\n    }\n    return left\n  }\n\n  function parsePrimary() {\n    const token = tokens[pos]\n    if (!token) throw new Error('unexpected end of input')\n    pos += 1\n    if (token.type === 'number') return { type: 'number', value: Number(token.value) }\n    throw new Error(`unexpected token ${token.value}`)\n  }\n\n  return parseExpr()\n}\n"
+      }
+    },
+    {
+      "slug": "evaluator-inprogress-mid",
+      "title": "表达式求值器（in_progress 中期样本，分支租约）",
+      "plan": "expr-evaluator",
+      "stage": "in_progress-mid",
+      "branch": "feat/expr-evaluator",
+      "expectedStatus": "in_progress",
+      "doneACs": [
+        "AC-001"
+      ],
+      "partial": {
+        "src/evaluator.js": "// In-progress evaluator: binary + - * / only; paren/group nodes pending.\nexport function evaluate(node) {\n  if (node.type === 'number') return node.value\n  if (node.type === 'binary') {\n    const left = evaluate(node.left)\n    const right = evaluate(node.right)\n    if (node.op === '+') return left + right\n    if (node.op === '-') return left - right\n    if (node.op === '*') return left * right\n    if (node.op === '/') return left / right\n  }\n  throw new Error(`unknown node type ${node.type}`)\n}\n"
+      }
+    },
+    {
+      "slug": "cli-inprogress-early",
+      "title": "表达式命令行入口（in_progress 早期样本）",
+      "plan": "expr-cli",
+      "stage": "in_progress-early",
+      "branch": "main",
+      "expectedStatus": "in_progress",
+      "doneACs": [],
+      "partial": {}
+    },
+    {
+      "slug": "cli-review",
+      "title": "表达式命令行入口（review 样本）",
+      "plan": "expr-cli",
+      "stage": "review",
+      "branch": "main",
+      "expectedStatus": "review",
+      "doneACs": [
+        "AC-001",
+        "AC-002",
+        "AC-003"
+      ],
+      "partial": {
+        "bin/expr.js": "#!/usr/bin/env node\nimport { tokenize } from '../src/tokenizer.js'\nimport { parse } from '../src/parser.js'\nimport { evaluate } from '../src/evaluator.js'\n\nconst expression = process.argv[2]\nif (!expression) {\n  console.error('usage: node bin/expr.js \"<expression>\"')\n  process.exit(1)\n}\nconsole.log(evaluate(parse(tokenize(expression))))\n"
+      },
+      "extraFiles": {
+        "src/parser.js": "// Recursive-descent parser: + and * with precedence, parentheses, numbers.\nimport { tokenize } from './tokenizer.js'\n\nexport function parse(input) {\n  const tokens = typeof input === 'string' ? tokenize(input) : input\n  let pos = 0\n\n  function parseExpr() {\n    let left = parseTerm()\n    while (tokens[pos]?.type === 'operator' && tokens[pos].value === '+') {\n      pos += 1\n      left = { type: 'binary', op: '+', left, right: parseTerm() }\n    }\n    return left\n  }\n\n  function parseTerm() {\n    let left = parsePrimary()\n    while (tokens[pos]?.type === 'operator' && tokens[pos].value === '*') {\n      pos += 1\n      left = { type: 'binary', op: '*', left, right: parsePrimary() }\n    }\n    return left\n  }\n\n  function parsePrimary() {\n    const token = tokens[pos]\n    if (!token) throw new Error('unexpected end of input')\n    if (token.type === 'number') {\n      pos += 1\n      return { type: 'number', value: Number(token.value) }\n    }\n    if (token.type === 'lparen') {\n      pos += 1\n      const node = parseExpr()\n      if (tokens[pos]?.type !== 'rparen') throw new Error('expected )')\n      pos += 1\n      return node\n    }\n    throw new Error(`unexpected token ${token.value}`)\n  }\n\n  const node = parseExpr()\n  if (pos !== tokens.length) throw new Error(`unexpected token ${tokens[pos].value}`)\n  return node\n}\n",
+        "src/evaluator.js": "// AST evaluator: numbers and binary + - * /; unknown nodes throw.\nexport function evaluate(node) {\n  if (node.type === 'number') return node.value\n  if (node.type === 'binary') {\n    const left = evaluate(node.left)\n    const right = evaluate(node.right)\n    if (node.op === '+') return left + right\n    if (node.op === '-') return left - right\n    if (node.op === '*') return left * right\n    if (node.op === '/') return left / right\n    throw new Error(`unknown operator ${node.op}`)\n  }\n  throw new Error(`unknown node type ${node.type}`)\n}\n"
+      },
+      "note": "parser 与 evaluator 在本样本设定中由早前任务完成（extraFiles），实验只读状态不执行入口"
+    }
+  ]
+}

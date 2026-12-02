@@ -164,6 +164,7 @@ cwf project sync .
 | [宿主接入](docs/hosts.md) | 各宿主的安装、重启、排障和卸载方式 |
 | [发布与维护](docs/release.md) | 测试、CI 和维护者命令 |
 | [方向规划](docs/direction.md) | 项目定位、已定取舍、版本主线与待决项 |
+| [效果评测](docs/evaluation.md) | 恢复对照实验的分组、统一提示词、判分规则与结果 |
 | [参与开发](CONTRIBUTING.md) | 本地开发、提交和 PR 检查 |
 | [更新日志](CHANGELOG.md) | 版本变化 |
 

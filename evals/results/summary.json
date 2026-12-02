@@ -1,0 +1,121 @@
+{
+  "model": "magpie/opencode-go/deepseek-v4.1-flash",
+  "generatedAt": "2026-12-02T01:40:35.229Z",
+  "totalRuns": 54,
+  "groups": {
+    "bare": {
+      "n": 18,
+      "fields": {
+        "task": {
+          "correct": 0,
+          "total": 18
+        },
+        "phase": {
+          "correct": 0,
+          "total": 18
+        },
+        "completed": {
+          "correct": 1,
+          "total": 18
+        },
+        "remaining": {
+          "correct": 1,
+          "total": 18
+        },
+        "scope": {
+          "correct": 0,
+          "total": 18
+        },
+        "next": {
+          "correct": 1,
+          "total": 18
+        }
+      },
+      "allCorrect": 0,
+      "reportMissing": 16,
+      "exitNonzero": 0,
+      "usageMedian": {
+        "promptTokens": 168673,
+        "outputTokens": 3380,
+        "toolCalls": 15,
+        "wallMs": 55514
+      }
+    },
+    "installed-noinject": {
+      "n": 18,
+      "fields": {
+        "task": {
+          "correct": 18,
+          "total": 18
+        },
+        "phase": {
+          "correct": 18,
+          "total": 18
+        },
+        "completed": {
+          "correct": 18,
+          "total": 18
+        },
+        "remaining": {
+          "correct": 18,
+          "total": 18
+        },
+        "scope": {
+          "correct": 17,
+          "total": 18
+        },
+        "next": {
+          "correct": 10,
+          "total": 18
+        }
+      },
+      "allCorrect": 10,
+      "reportMissing": 0,
+      "exitNonzero": 0,
+      "usageMedian": {
+        "promptTokens": 112147,
+        "outputTokens": 1430,
+        "toolCalls": 10,
+        "wallMs": 33693
+      }
+    },
+    "installed-injected": {
+      "n": 18,
+      "fields": {
+        "task": {
+          "correct": 18,
+          "total": 18
+        },
+        "phase": {
+          "correct": 18,
+          "total": 18
+        },
+        "completed": {
+          "correct": 18,
+          "total": 18
+        },
+        "remaining": {
+          "correct": 18,
+          "total": 18
+        },
+        "scope": {
+          "correct": 16,
+          "total": 18
+        },
+        "next": {
+          "correct": 12,
+          "total": 18
+        }
+      },
+      "allCorrect": 10,
+      "reportMissing": 0,
+      "exitNonzero": 0,
+      "usageMedian": {
+        "promptTokens": 106052,
+        "outputTokens": 1183,
+        "toolCalls": 9,
+        "wallMs": 43154
+      }
+    }
+  }
+}
