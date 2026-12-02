@@ -586,6 +586,7 @@
 
 此版本未保留本地条目正文，详情见 [GitHub Release](https://github.com/fishlikewater/cowork-flow/releases/tag/v0.0.47)。
 
+[Unreleased]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.0...HEAD
 [2.9.0]: https://github.com/fishlikewater/cowork-flow/compare/v2.8.2...v2.9.0
 [2.8.2]: https://github.com/fishlikewater/cowork-flow/compare/v2.8.1...v2.8.2
 [2.8.1]: https://github.com/fishlikewater/cowork-flow/compare/v2.8.0...v2.8.1
