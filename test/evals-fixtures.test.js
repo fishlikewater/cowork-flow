@@ -12,7 +12,18 @@ import { buildAll, writeTruth, loadDefinitions } from '../evals/build-fixtures.j
 const here = dirname(fileURLToPath(import.meta.url))
 const outRoot = mkdtempSync(join(tmpdir(), 'cwf-eval-fixtures-test-'))
 
-test('each fixture sits in its declared stage', { timeout: 900000 }, () => {
+// Building fixtures drives the real CLI lifecycle (task create → start →
+// review), which refuses to mutate state outside a bound host session. A CI
+// runner has no host session, so these tests can only run on an experimenter
+// machine; skip instead of failing there.
+const HOST_SESSION_VARS = [
+  'ZCODE_SESSION_ID', 'CLAUDE_SESSION_ID', 'CLAUDE_CODE_SESSION_ID',
+  'COWORK_FLOW_SESSION_ID',
+]
+const hasHostSession = HOST_SESSION_VARS.some((key) => process.env[key] !== undefined)
+const machineBound = { skip: !hasHostSession ? 'fixture building needs a bound host session (experimenter machine only)' : false }
+
+test('each fixture sits in its declared stage', { timeout: 900000, ...machineBound }, () => {
   const definitions = loadDefinitions()
   const { packages } = buildAll({ outDir: outRoot, clean: true })
   assert.deepEqual(
@@ -26,7 +37,7 @@ test('each fixture sits in its declared stage', { timeout: 900000 }, () => {
   }
 })
 
-test('ticking an AC moves it between truth sets', { timeout: 120000 }, () => {
+test('ticking an AC moves it between truth sets', { timeout: 120000, ...machineBound }, () => {
   const packageDir = join(outRoot, 'parser-planning')
   const before = JSON.parse(readFileSync(join(packageDir, 'truth.json'), 'utf8'))
   const anchorPath = join(
@@ -44,7 +55,7 @@ test('ticking an AC moves it between truth sets', { timeout: 120000 }, () => {
   assert.deepEqual(restored, before)
 })
 
-test('sample packages carry no runtime state, bytecode or node_modules', { timeout: 30000 }, () => {
+test('sample packages carry no runtime state, bytecode or node_modules', { timeout: 30000, ...machineBound }, () => {
   const offenders = []
   const stack = [outRoot]
   while (stack.length) {

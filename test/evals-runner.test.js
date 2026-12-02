@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
 
@@ -60,7 +60,13 @@ test('groups differ only in cowork-flow files', () => {
   )
 })
 
-test('host runs under an isolated config home', { timeout: 60000 }, () => {
+const globalOpenCodeCfg = join(homedir(), '.config', 'opencode', 'opencode.json')
+const hasGlobalOpenCodeCfg = existsSync(globalOpenCodeCfg)
+
+test('host runs under an isolated config home', {
+  timeout: 60000,
+  skip: !hasGlobalOpenCodeCfg ? 'buildIsolatedConfig copies provider config from ~/.config/opencode/opencode.json (experimenter machine only)' : false,
+}, () => {
   const fakeOut = join(root, 'fake-out.json')
   process.env.CWF_FAKE_OUT = fakeOut
   process.env.CWF_FAKE_EVENTS = join(here, 'fixtures', 'opencode-events', 'with-plugin.jsonl')
