@@ -5,14 +5,22 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 import { prepareGroup, assertGroup, groupOrder } from '../evals/lib/groups.js'
 import { runHost } from '../evals/lib/host.js'
 import { runExperiment } from '../evals/run-experiment.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
+const repoRoot = resolve(join(here, '..'))
 const root = mkdtempSync(join(tmpdir(), 'cwf-eval-runner-test-'))
+
+const ALL_IDENTITY_VARS = [
+  'ZCODE_SESSION_ID', 'CLAUDE_SESSION_ID', 'CLAUDE_CODE_SESSION_ID',
+  'ZCODE_PROJECT_DIR', 'CLAUDE_PROJECT_DIR', 'ZCODE_PROCESS_LABEL',
+  'COWORK_FLOW_CONTEXT_ID', 'COWORK_FLOW_SESSION_ID',
+  'COWORK_FLOW_RUNTIME_CONTEXT_ID', 'COWORK_FLOW_HOST_CONTEXT_KEY',
+]
 
 // A minimal package shaped like a build-fixtures output, without running the
 // real CLI: enough for group preparation and runner-loop tests.
@@ -56,11 +64,12 @@ test('host runs under an isolated config home', { timeout: 60000 }, () => {
   const fakeOut = join(root, 'fake-out.json')
   process.env.CWF_FAKE_OUT = fakeOut
   process.env.CWF_FAKE_EVENTS = join(here, 'fixtures', 'opencode-events', 'with-plugin.jsonl')
-  process.env.ZCODE_SESSION_ID = 'zcode_sess_leak-probe'
+  for (const key of ALL_IDENTITY_VARS) process.env[key] = `${key}_leak-probe`
+  const xdgRoot = join(root, 'xdg', 't1')
   try {
     const result = runHost({
       cwd: root,
-      xdgRoot: join(root, 'xdg', 't1'),
+      xdgRoot,
       model: 'test/model',
       prompt: 'PING 只回复 OK',
       binPath: process.execPath,
@@ -77,6 +86,15 @@ test('host runs under an isolated config home', { timeout: 60000 }, () => {
     assert.equal(dump.modelArg, 'test/model')
     assert.equal(dump.formatArg, 'json')
     assert.deepEqual(dump.identityLeak, [])
+    assert.equal(dump.identityWatch.length, 10, 'fake host must watch all ten identity vars')
+    assert.deepEqual(
+      Object.keys(dump.xdg).sort(),
+      ['XDG_CACHE_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME'],
+      'fake host must dump exactly the four XDG variables'
+    )
+    for (const key of Object.keys(dump.xdg)) {
+      assert.ok(dump.xdg[key] && dump.xdg[key].startsWith(xdgRoot), `${key} must point into the temp xdg root`)
+    }
     assert.equal(dump.configSeen, true, 'isolated config must exist during the run')
     const canned = readFileSync(join(here, 'fixtures', 'opencode-events', 'with-plugin.jsonl'), 'utf8')
     assert.equal(readFileSync(result.eventsPath, 'utf8'), canned)
@@ -85,7 +103,7 @@ test('host runs under an isolated config home', { timeout: 60000 }, () => {
   } finally {
     delete process.env.CWF_FAKE_OUT
     delete process.env.CWF_FAKE_EVENTS
-    delete process.env.ZCODE_SESSION_ID
+    for (const key of ALL_IDENTITY_VARS) delete process.env[key]
   }
 })
 
@@ -99,7 +117,7 @@ test('a failed run is recorded and does not abort the loop', { timeout: 60000 },
     { encoding: 'utf8' }
   )
   const fakeRunner = ({ runId }) => {
-    const slug = runId.split('--')[0]
+    const slug = runId.split('--')[1]
     const ok = slug !== 'sample-b'
     return {
       status: ok ? 0 : 1,
@@ -108,17 +126,57 @@ test('a failed run is recorded and does not abort the loop', { timeout: 60000 },
       stderrPath: join(root, 'runs', runId, 'stderr.txt'),
     }
   }
-  const { rows, failures } = runExperiment({
+  const { rows, failures, worktreesRoot } = runExperiment({
     fixturesDir,
     outDir: join(root, 'exp'),
     model: 'test/model',
     repeat: 1,
+    worktreesDir: join(root, 'worktrees'),
     hostRunner: fakeRunner,
   })
   assert.equal(rows.length, 6)
   assert.equal(failures.length, 3)
+  assert.equal(rows[0].model, 'test/model')
+  assert.ok(rows[0].runId.startsWith('test-model--'), 'runId must carry the model tag prefix')
   const indexText = readFileSync(join(root, 'exp', 'index.jsonl'), 'utf8')
   assert.equal(indexText.trim().split('\n').length, 6)
-  assert.ok(existsSync(join(root, 'exp', 'worktrees', 'sample-a', 'installed-injected', '.cowork-flow', 'tasks')))
-  assert.ok(!existsSync(join(root, 'exp', 'worktrees', 'sample-a', 'bare', '.cowork-flow')))
+  assert.ok(existsSync(join(worktreesRoot, 'test-model', 'sample-a', 'installed-injected', '.cowork-flow', 'tasks')))
+  assert.ok(!existsSync(join(worktreesRoot, 'test-model', 'sample-a', 'bare', '.cowork-flow')))
+})
+
+test('the model loop runs every model and the implicit worktree root is cleaned up', () => {
+  const fixturesDir = join(root, 'fixtures-multi')
+  syntheticPackage('sample-a', fixturesDir)
+  syntheticPackage('sample-b', fixturesDir)
+  writeFileSync(
+    join(fixturesDir, 'index.json'),
+    JSON.stringify({ samples: [{ slug: 'sample-a' }, { slug: 'sample-b' }] }),
+    { encoding: 'utf8' }
+  )
+  const fakeRunner = ({ runId }) => {
+    const slug = runId.split('--')[1]
+    return {
+      status: 0,
+      usage: { steps: 1, toolCalls: 0 },
+      eventsPath: join(root, 'runs', runId, 'events.jsonl'),
+      stderrPath: join(root, 'runs', runId, 'stderr.txt'),
+    }
+  }
+  const { rows, worktreesRoot } = runExperiment({
+    fixturesDir,
+    outDir: join(root, 'exp-multi'),
+    models: ['test/model-a', 'other/model-b'],
+    repeat: 1,
+    hostRunner: fakeRunner,
+  })
+  assert.equal(rows.length, 12, 'two models × two slugs × three groups = twelve runs')
+  for (const currentModel of ['test/model-a', 'other/model-b']) {
+    const perModel = rows.filter((r) => r.model === currentModel)
+    assert.equal(perModel.length, 6, `each model must run every slug × group (${currentModel})`)
+  }
+  assert.ok(rows[0].runId.startsWith('test-model-a--'))
+  assert.ok(rows[6].runId.startsWith('other-model-b--'), 'different providers must not collide in runIds')
+  assert.ok(!worktreesRoot.startsWith(repoRoot), 'the default worktree root must live outside the repository')
+  assert.ok(!worktreesRoot.startsWith(tmpdir()), 'the default worktree root must avoid the POSIX-mapped temp dir (/tmp trap)')
+  assert.ok(!existsSync(worktreesRoot), 'the implicit sibling worktree root must be removed after the loop')
 })

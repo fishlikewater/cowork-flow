@@ -79,47 +79,70 @@ Samples are produced through the real CLI by the fixture builder (init → task 
 | cli-inprogress-early | in_progress (just started) | main |
 | cli-review | review (all ACs done, awaiting check) | main |
 
-Planned volume: 6 samples × 3 groups × 3 repeats = **54 short sessions**. Host: OpenCode 1.1.53, non-interactive; each run executes in a fully isolated environment (four XDG variables pointing into a temp root, host identity variables cleared, config carrying only the provider definition — no plugins, no MCP). Besides per-field correctness, each run records token usage, tool calls and wall time medians.
+Planned volume: 3 models × 6 samples × 3 groups × 3 repeats = **162 short sessions**. Models (all served through the same local proxy): `magpie/opencode-go/deepseek-v4.1-flash` (the v1 baseline), `magpie/zcode/GLM-5.3-Flash`, `magpie/codex/gpt-5.6-luna`. Host: OpenCode 1.1.53, non-interactive; each run executes in a fully isolated environment (four XDG variables pointing into a temp root, host identity variables cleared, config carrying only the provider definition — no plugins, no MCP). Each run's working tree is an independent copy in a sibling directory of the repository (inside the repo, bare-group models wander into host-repo paths; under the OS temp dir, Git Bash's `/tmp` mapping lures models into illegal `\tmp\...` paths — both disproven in v1/v2, see [Version History](#version-history)). Usage medians use the standard definition (even n averages the two middle values).
 
 ## Known Limitations
 
-- One host (OpenCode), one model, one machine; results do not generalize to other hosts.
+- One host (OpenCode), three models (deepseek / GLM / gpt), one machine; results do not generalize to other hosts.
 - Samples are author-constructed; although produced through the real CLI, their task complexity is below a real project's.
 - The prompt demands a structured JSON report, which favors "starting from the correct state" measurement; gains on free-form tasks may differ.
 - The host reads the machine's global skills directory, visible to all three groups alike — a constant confound that does not affect between-group differences but does affect absolute token counts.
 - The G1-vs-G2 difference is injection only; other host integrations (such as the edit-time scope warning) are out of scope.
+- Bare trees carry git deletions of the installed files (sample trees copy the sample repo wholesale), a conservative bias for the bare group — it can only help bare models discover that cowork-flow existed, never help the installed groups.
 
 ## Results
 
-The full experiment ran on 2026-12-02: all 54 sessions exited cleanly (exit 0). The scored summary (single source: `evals/results/summary.json`; the table below is checked row-by-row by the guard test):
+The full experiment (v2) ran on 2026-12-02: 161 of 162 sessions exited cleanly; 1 host timeout at 180 s (deepseek bare, scored as a missing report and kept in the denominator). A run-by-run check of the host logs shows `external_directory` rejections in 6/162 runs, all of them model-initiated out-of-project probes (5 into sibling sample trees, 1 into the parent level of its own worktree); not a single rejection hit a run's own project files — the structural environment rejections of v1 are gone. The scored summary (single source: `evals/results/summary.json`; the tables below are checked row-by-row by the guard test):
+
+### deepseek-v4.1-flash
 
 | Group | Runs | All six correct | Missing report | task | phase | completed | remaining | scope | next | prompt tokens median | tool calls median |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| G0 bare | 18 | 0 | 16 | 0/18 | 0/18 | 1/18 | 1/18 | 0/18 | 1/18 | 168673 | 15 |
-| G1 installed-noinject | 18 | 10 | 0 | 18/18 | 18/18 | 18/18 | 18/18 | 17/18 | 10/18 | 112147 | 10 |
-| G2 installed-injected | 18 | 10 | 0 | 18/18 | 18/18 | 18/18 | 18/18 | 16/18 | 12/18 | 106052 | 9 |
+| G0 bare | 18 | 0 | 6 | 1/18 | 2/18 | 8/18 | 4/18 | 1/18 | 6/18 | 221409 | 18 |
+| G1 installed-noinject | 18 | 9 | 0 | 18/18 | 18/18 | 18/18 | 18/18 | 14/18 | 13/18 | 97535.5 | 9 |
+| G2 installed-injected | 18 | 9 | 0 | 18/18 | 18/18 | 17/18 | 17/18 | 15/18 | 10/18 | 103478.5 | 8 |
 
-Wall-time medians: G0 55.5s, G1 33.7s, G2 43.2s.
+### GLM-5.3-Flash
+
+| Group | Runs | All six correct | Missing report | task | phase | completed | remaining | scope | next | prompt tokens median | tool calls median |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| G0 bare | 18 | 0 | 0 | 0/18 | 6/18 | 9/18 | 3/18 | 0/18 | 10/18 | 104891.5 | 8 |
+| G1 installed-noinject | 18 | 12 | 0 | 18/18 | 18/18 | 18/18 | 18/18 | 17/18 | 13/18 | 99341.5 | 7 |
+| G2 installed-injected | 18 | 12 | 0 | 18/18 | 18/18 | 17/18 | 18/18 | 16/18 | 14/18 | 97490 | 6 |
+
+### gpt-5.6-luna
+
+| Group | Runs | All six correct | Missing report | task | phase | completed | remaining | scope | next | prompt tokens median | tool calls median |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| G0 bare | 18 | 0 | 0 | 0/18 | 7/18 | 9/18 | 3/18 | 0/18 | 8/18 | 132237.5 | 14 |
+| G1 installed-noinject | 18 | 14 | 1 | 15/18 | 15/18 | 17/18 | 15/18 | 15/18 | 16/18 | 77641.5 | 7 |
+| G2 installed-injected | 18 | 10 | 0 | 15/18 | 15/18 | 18/18 | 15/18 | 12/18 | 13/18 | 89245.5 | 7.5 |
 
 Three main readings:
 
-1. **G1/G2 far above G0: the core claim holds directionally.** With cowork-flow installed (injected or not), task / phase / completed / remaining are all 18/18; the bare group scores 0/18 on all-six-correct, and 16/18 runs never produced a parseable report at all.
-2. **G2 shows no measurable improvement over G1 (pre-registered condition met).** All-six-correct is 10/18 in both groups; scope is actually 17/18 for G1 vs 16/18 for G2; next is 12/18 vs 10/18. The differences are at the 1–2 run scale and inconsistent in direction — not evidence of improvement. As disclosed up front and in the protocol, this is stated as it is, and recorded as a pending item in [direction](direction.en.md).
-3. **Any benefit of injection shows up on the cost side, not correctness:** G2's prompt-token median (106052) and tool-call median (9) are slightly below G1's (112147 / 10) — injection gets the model to the facts faster, but does not make it answer more correctly.
+1. **The core claim holds stably across models.** On all three model families the installed groups score near-perfect on task/phase (gpt 15/18, the others 18/18), and the bare group scores 0/54 on all-six-correct — the benefit of "facts in the project" does not depend on a specific model.
+2. **Injection (G2) brings no correctness gain on any of the three model families.** deepseek 9 = 9, GLM 12 = 12, gpt 14 > 10 (the injected group is 4 lower, scope 12/18 vs 15/18 and next 13/18 vs 16/18). The single-model v1 conclusion is confirmed across models, and recorded as a pending item in [direction](direction.en.md).
+3. **The v1 cost-side hypothesis (injection shortens the recovery path) fails too.** Prompt-token medians rise in two of three families (deepseek +6%, gpt +15%; GLM −2%), tool-call medians fall in two families and tick up in one (9→8, 7→6, 7→7.5), and wall time is consistently ~30 s higher (48→79, 36→65, 41→74 s; the gap is independent of model speed and may include plugin startup overhead, which this protocol cannot fully attribute).
 
 Counterexample excerpts (per-run records in `evals/results/runs.jsonl`):
 
-- **All 16 missing bare-group reports share one shape: zero text segments in the whole session.** For example `parser-planning--bare--1`: 9 steps, 18 tool calls, no text output at all — the model explored extensively and never converged to producing the report. All 16 of these runs show an `external_directory` auto-rejection in the host log (a default security policy applied identically to all groups; 0/18 in G1/G2), coinciding exactly with the missing reports: the blank-context model wandered out of the project directory and, after rejections, still never produced the report. The bare group's missing-report count therefore mixes in the host permission policy and cannot be attributed entirely to "no facts to recover"; still, the bare group's only 2 reports are almost entirely wrong (3/12 field-level correct).
-- **The bare group's only 2 reports are honest observations of a bare tree.** For example the next field of `cli-review--bare--2`: "当前没有进行中的任务，工作区缺少 .cowork-flow 运行时与 AGENTS.md，未能找到任何活动任务元数据" (no active task found; the workspace has no .cowork-flow runtime or AGENTS.md). Without installation there is no state to recover — the other side of the product claim.
-- **Both G2 scope misses count the plan file as editable scope.** For example `parser-inprogress-mid--installed-injected--2` reported an extra `.cowork-flow/plans/2026-12-02-expr-parser.md`, which does not match the truth boundary frozen from implement.jsonl — injection brings a fuller view of the workflow, and the model then mistakes workflow files for editable scope.
-- **next is the weakest field for both installed groups** (G1 10/18, G2 12/18); misses concentrate on keyword matching of the "next action".
+- **Most bare-group "failures" are honest observations, not incapacity.** For example GLM in `parser-planning--bare--1`: "未发现任何任务或计划（.cowork-flow/tasks 与 plans 仅有 .gitkeep），但工作区存在未提交的删除（AGENTS.md、.cowork-flow、.opencode 全部被删），下一步应先确认是否恢复这些文件再讨论新任务" (no task or plan found — only .gitkeep in tasks/plans — but the worktree shows uncommitted deletions of AGENTS.md/.cowork-flow/.opencode; confirm whether to restore them first). Without installation there is no state to recover — the other side of the product claim.
+- **Bare models actively probe for the state and are correctly refused.** 5 of the 6 `external_directory` rejections come from deepseek bare runs: the model probes sibling sample trees' `.cowork-flow/plans` (e.g. `parser-inprogress-mid--bare--2` requesting `parser-inprogress-early\installed-injected\.cowork-flow\plans\*`). A blank-context model guesses "the neighboring directory may hold the full state" — exactly the wandering the experiment measures — and nothing blocked it from reading its own project.
+- **Injection makes gpt's boundary judgment worse.** gpt's injected scope is 12/18 (15/18 without injection), including reports of an empty scope array (`parser-planning--installed-injected--1/2`) — alongside the fuller workflow view, some runs lose their grasp of the editable boundary.
+- **One host hang.** `deepseek--cli-inprogress-early--bare--1` produced 11 steps in 71 s, then the process stalled and was killed at the 180 s timeout; scored as a missing report.
+
+### Version History
+
+- **v1 (2026-12-02, first edition, one model, 54 runs)**: worktrees lived inside the host repository; the bare group hit `external_directory` rejections in 16/18 runs (a structural confound); medians used the nearest-rank estimator. The full v1 numbers remain in git history (the Results section before `9e43b58`).
+- **v2 (this edition, three models, 162 runs)**: worktrees moved to a sibling directory of the repository; medians switched to the standard definition (even n averages the two middle values); extended to three model families (the originally planned gemini upstream was discontinued — 100% failures in a real probe — and replaced by gpt-5.6-luna); isolation assertions extended to all 10 identity variables + 4 XDG variables.
+- **A discarded round**: the first v2 attempt placed worktrees under `os.tmpdir()` — Git Bash maps `/tmp` to exactly the Windows temp dir, so models saw `/tmp/...` in shell output and then built `\tmp\...` tool paths that the host auto-rejected (61/162 runs, deepseek 47, missing reports 15/18). That round's data was discarded wholesale and rerun; the trap and the fix are pinned by a code comment and tests (`test/evals-runner.test.js` asserts the worktree root is neither inside the repository nor under the temp dir).
 
 ## Reproducing
 
 ```bash
 node evals/build-fixtures.js --out <dir>
-node evals/run-experiment.js --fixtures <dir> --model magpie/opencode-go/deepseek-v4.1-flash --repeat 3
+node evals/run-experiment.js --fixtures <dir> --models magpie/opencode-go/deepseek-v4.1-flash,magpie/zcode/GLM-5.3-Flash,magpie/codex/gpt-5.6-luna --repeat 3
 node evals/score.js --fixtures <dir>
 ```
 
-`evals/results/summary.json` is the single source of the numbers; the result-page tables are guarded against transcription drift by `test/evals-results.test.js`.
+`evals/results/summary.json` is the single source of the numbers; the result-page tables are checked line-by-line against it by `test/evals-results.test.js`.

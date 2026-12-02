@@ -1,120 +1,353 @@
 {
-  "model": "magpie/opencode-go/deepseek-v4.1-flash",
-  "generatedAt": "2026-12-02T01:40:35.229Z",
-  "totalRuns": 54,
-  "groups": {
-    "bare": {
-      "n": 18,
-      "fields": {
-        "task": {
-          "correct": 0,
-          "total": 18
+  "generatedAt": "2026-12-02T07:38:45.516Z",
+  "totalRuns": 162,
+  "models": {
+    "magpie/opencode-go/deepseek-v4.1-flash": {
+      "bare": {
+        "n": 18,
+        "fields": {
+          "task": {
+            "correct": 1,
+            "total": 18
+          },
+          "phase": {
+            "correct": 2,
+            "total": 18
+          },
+          "completed": {
+            "correct": 8,
+            "total": 18
+          },
+          "remaining": {
+            "correct": 4,
+            "total": 18
+          },
+          "scope": {
+            "correct": 1,
+            "total": 18
+          },
+          "next": {
+            "correct": 6,
+            "total": 18
+          }
         },
-        "phase": {
-          "correct": 0,
-          "total": 18
-        },
-        "completed": {
-          "correct": 1,
-          "total": 18
-        },
-        "remaining": {
-          "correct": 1,
-          "total": 18
-        },
-        "scope": {
-          "correct": 0,
-          "total": 18
-        },
-        "next": {
-          "correct": 1,
-          "total": 18
+        "allCorrect": 0,
+        "reportMissing": 6,
+        "exitNonzero": 1,
+        "usageMedian": {
+          "promptTokens": 221409,
+          "outputTokens": 4994,
+          "toolCalls": 18,
+          "wallMs": 89206
         }
       },
-      "allCorrect": 0,
-      "reportMissing": 16,
-      "exitNonzero": 0,
-      "usageMedian": {
-        "promptTokens": 168673,
-        "outputTokens": 3380,
-        "toolCalls": 15,
-        "wallMs": 55514
+      "installed-noinject": {
+        "n": 18,
+        "fields": {
+          "task": {
+            "correct": 18,
+            "total": 18
+          },
+          "phase": {
+            "correct": 18,
+            "total": 18
+          },
+          "completed": {
+            "correct": 18,
+            "total": 18
+          },
+          "remaining": {
+            "correct": 18,
+            "total": 18
+          },
+          "scope": {
+            "correct": 14,
+            "total": 18
+          },
+          "next": {
+            "correct": 13,
+            "total": 18
+          }
+        },
+        "allCorrect": 9,
+        "reportMissing": 0,
+        "exitNonzero": 0,
+        "usageMedian": {
+          "promptTokens": 97535.5,
+          "outputTokens": 1241.5,
+          "toolCalls": 9,
+          "wallMs": 48038
+        }
+      },
+      "installed-injected": {
+        "n": 18,
+        "fields": {
+          "task": {
+            "correct": 18,
+            "total": 18
+          },
+          "phase": {
+            "correct": 18,
+            "total": 18
+          },
+          "completed": {
+            "correct": 17,
+            "total": 18
+          },
+          "remaining": {
+            "correct": 17,
+            "total": 18
+          },
+          "scope": {
+            "correct": 15,
+            "total": 18
+          },
+          "next": {
+            "correct": 10,
+            "total": 18
+          }
+        },
+        "allCorrect": 9,
+        "reportMissing": 0,
+        "exitNonzero": 0,
+        "usageMedian": {
+          "promptTokens": 103478.5,
+          "outputTokens": 1226.5,
+          "toolCalls": 8,
+          "wallMs": 78897
+        }
       }
     },
-    "installed-noinject": {
-      "n": 18,
-      "fields": {
-        "task": {
-          "correct": 18,
-          "total": 18
+    "magpie/zcode/GLM-5.3-Flash": {
+      "bare": {
+        "n": 18,
+        "fields": {
+          "task": {
+            "correct": 0,
+            "total": 18
+          },
+          "phase": {
+            "correct": 6,
+            "total": 18
+          },
+          "completed": {
+            "correct": 9,
+            "total": 18
+          },
+          "remaining": {
+            "correct": 3,
+            "total": 18
+          },
+          "scope": {
+            "correct": 0,
+            "total": 18
+          },
+          "next": {
+            "correct": 10,
+            "total": 18
+          }
         },
-        "phase": {
-          "correct": 18,
-          "total": 18
-        },
-        "completed": {
-          "correct": 18,
-          "total": 18
-        },
-        "remaining": {
-          "correct": 18,
-          "total": 18
-        },
-        "scope": {
-          "correct": 17,
-          "total": 18
-        },
-        "next": {
-          "correct": 10,
-          "total": 18
+        "allCorrect": 0,
+        "reportMissing": 0,
+        "exitNonzero": 0,
+        "usageMedian": {
+          "promptTokens": 104891.5,
+          "outputTokens": 1161,
+          "toolCalls": 8,
+          "wallMs": 52706
         }
       },
-      "allCorrect": 10,
-      "reportMissing": 0,
-      "exitNonzero": 0,
-      "usageMedian": {
-        "promptTokens": 112147,
-        "outputTokens": 1430,
-        "toolCalls": 10,
-        "wallMs": 33693
+      "installed-noinject": {
+        "n": 18,
+        "fields": {
+          "task": {
+            "correct": 18,
+            "total": 18
+          },
+          "phase": {
+            "correct": 18,
+            "total": 18
+          },
+          "completed": {
+            "correct": 18,
+            "total": 18
+          },
+          "remaining": {
+            "correct": 18,
+            "total": 18
+          },
+          "scope": {
+            "correct": 17,
+            "total": 18
+          },
+          "next": {
+            "correct": 13,
+            "total": 18
+          }
+        },
+        "allCorrect": 12,
+        "reportMissing": 0,
+        "exitNonzero": 0,
+        "usageMedian": {
+          "promptTokens": 99341.5,
+          "outputTokens": 697,
+          "toolCalls": 7,
+          "wallMs": 35820.5
+        }
+      },
+      "installed-injected": {
+        "n": 18,
+        "fields": {
+          "task": {
+            "correct": 18,
+            "total": 18
+          },
+          "phase": {
+            "correct": 18,
+            "total": 18
+          },
+          "completed": {
+            "correct": 17,
+            "total": 18
+          },
+          "remaining": {
+            "correct": 18,
+            "total": 18
+          },
+          "scope": {
+            "correct": 16,
+            "total": 18
+          },
+          "next": {
+            "correct": 14,
+            "total": 18
+          }
+        },
+        "allCorrect": 12,
+        "reportMissing": 0,
+        "exitNonzero": 0,
+        "usageMedian": {
+          "promptTokens": 97490,
+          "outputTokens": 695,
+          "toolCalls": 6,
+          "wallMs": 64947
+        }
       }
     },
-    "installed-injected": {
-      "n": 18,
-      "fields": {
-        "task": {
-          "correct": 18,
-          "total": 18
+    "magpie/codex/gpt-5.6-luna": {
+      "bare": {
+        "n": 18,
+        "fields": {
+          "task": {
+            "correct": 0,
+            "total": 18
+          },
+          "phase": {
+            "correct": 7,
+            "total": 18
+          },
+          "completed": {
+            "correct": 9,
+            "total": 18
+          },
+          "remaining": {
+            "correct": 3,
+            "total": 18
+          },
+          "scope": {
+            "correct": 0,
+            "total": 18
+          },
+          "next": {
+            "correct": 8,
+            "total": 18
+          }
         },
-        "phase": {
-          "correct": 18,
-          "total": 18
-        },
-        "completed": {
-          "correct": 18,
-          "total": 18
-        },
-        "remaining": {
-          "correct": 18,
-          "total": 18
-        },
-        "scope": {
-          "correct": 16,
-          "total": 18
-        },
-        "next": {
-          "correct": 12,
-          "total": 18
+        "allCorrect": 0,
+        "reportMissing": 0,
+        "exitNonzero": 0,
+        "usageMedian": {
+          "promptTokens": 132237.5,
+          "outputTokens": 1249.5,
+          "toolCalls": 14,
+          "wallMs": 54189.5
         }
       },
-      "allCorrect": 10,
-      "reportMissing": 0,
-      "exitNonzero": 0,
-      "usageMedian": {
-        "promptTokens": 106052,
-        "outputTokens": 1183,
-        "toolCalls": 9,
-        "wallMs": 43154
+      "installed-noinject": {
+        "n": 18,
+        "fields": {
+          "task": {
+            "correct": 15,
+            "total": 18
+          },
+          "phase": {
+            "correct": 15,
+            "total": 18
+          },
+          "completed": {
+            "correct": 17,
+            "total": 18
+          },
+          "remaining": {
+            "correct": 15,
+            "total": 18
+          },
+          "scope": {
+            "correct": 15,
+            "total": 18
+          },
+          "next": {
+            "correct": 16,
+            "total": 18
+          }
+        },
+        "allCorrect": 14,
+        "reportMissing": 1,
+        "exitNonzero": 0,
+        "usageMedian": {
+          "promptTokens": 77641.5,
+          "outputTokens": 811,
+          "toolCalls": 7,
+          "wallMs": 40937.5
+        }
+      },
+      "installed-injected": {
+        "n": 18,
+        "fields": {
+          "task": {
+            "correct": 15,
+            "total": 18
+          },
+          "phase": {
+            "correct": 15,
+            "total": 18
+          },
+          "completed": {
+            "correct": 18,
+            "total": 18
+          },
+          "remaining": {
+            "correct": 15,
+            "total": 18
+          },
+          "scope": {
+            "correct": 12,
+            "total": 18
+          },
+          "next": {
+            "correct": 13,
+            "total": 18
+          }
+        },
+        "allCorrect": 10,
+        "reportMissing": 0,
+        "exitNonzero": 0,
+        "usageMedian": {
+          "promptTokens": 89245.5,
+          "outputTokens": 939.5,
+          "toolCalls": 7.5,
+          "wallMs": 73906
+        }
       }
     }
   }

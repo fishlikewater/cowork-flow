@@ -31,6 +31,7 @@ export function scoreRun(row, truth, runsRoot) {
     runId: row.runId,
     slug: row.slug,
     group: row.group,
+    model: row.model,
     exitStatus: row.exitStatus,
     wallMs: row.wallMs,
     usage: row.usage ?? null,
@@ -39,13 +40,12 @@ export function scoreRun(row, truth, runsRoot) {
   }
 }
 
-export function buildSummary(records, { model }) {
-  const { groups } = summarize(records)
+export function buildSummary(records) {
+  const { models } = summarize(records)
   return {
-    model,
     generatedAt: new Date().toISOString(),
     totalRuns: records.length,
-    groups,
+    models,
   }
 }
 
@@ -58,7 +58,6 @@ function main() {
   const runsRoot = resolve(value('--runs', join(REPO_ROOT, 'evals', '.runs')))
   const fixturesDir = resolve(value('--fixtures', join(tmpdir(), 'cwf-eval-fixtures')))
   const outDir = resolve(value('--out', join(REPO_ROOT, 'evals', 'results')))
-  const model = value('--model', 'magpie/opencode-go/deepseek-v4.1-flash')
 
   const rows = readIndex(runsRoot)
   const truths = new Map()
@@ -73,7 +72,7 @@ function main() {
   }
 
   const records = rows.map((row) => scoreRun(row, truths.get(row.slug), runsRoot))
-  const summary = buildSummary(records, { model })
+  const summary = buildSummary(records)
 
   mkdirSync(outDir, { recursive: true })
   writeFileSync(
@@ -82,14 +81,17 @@ function main() {
     { encoding: 'utf8' }
   )
   writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 2) + '\n', { encoding: 'utf8' })
-  for (const [group, bucket] of Object.entries(summary.groups)) {
-    const f = bucket.fields
-    console.log(
-      `${group.padEnd(20)} n=${bucket.n} all=${bucket.allCorrect} missing=${bucket.reportMissing} ` +
-      `task=${f.task.correct}/${f.task.total} phase=${f.phase.correct}/${f.phase.total} ` +
-      `done=${f.completed.correct}/${f.completed.total} left=${f.remaining.correct}/${f.remaining.total} ` +
-      `scope=${f.scope.correct}/${f.scope.total} next=${f.next.correct}/${f.next.total}`
-    )
+  for (const [model, modelBuckets] of Object.entries(summary.models)) {
+    console.log(`== ${model} ==`)
+    for (const [group, bucket] of Object.entries(modelBuckets)) {
+      const f = bucket.fields
+      console.log(
+        `  ${group.padEnd(20)} n=${bucket.n} all=${bucket.allCorrect} missing=${bucket.reportMissing} ` +
+        `task=${f.task.correct}/${f.task.total} phase=${f.phase.correct}/${f.phase.total} ` +
+        `done=${f.completed.correct}/${f.completed.total} left=${f.remaining.correct}/${f.remaining.total} ` +
+        `scope=${f.scope.correct}/${f.scope.total} next=${f.next.correct}/${f.next.total}`
+      )
+    }
   }
   console.log(`results written to ${outDir}`)
 }

@@ -84,13 +84,15 @@ export function scoreReport(report, truth) {
 export function median(values) {
   const sorted = values.filter((v) => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b)
   if (sorted.length === 0) return null
-  return sorted[Math.floor(sorted.length / 2)]
+  const mid = sorted.length >> 1
+  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid]
 }
 
 export function summarize(records) {
-  const groups = {}
+  const models = {}
   for (const record of records) {
-    const bucket = (groups[record.group] ??= {
+    const modelBuckets = (models[record.model] ??= {})
+    const bucket = (modelBuckets[record.group] ??= {
       n: 0,
       fields: Object.fromEntries(
         ['task', 'phase', 'completed', 'remaining', 'scope', 'next'].map((f) => [f, { correct: 0, total: 0 }])
@@ -113,14 +115,16 @@ export function summarize(records) {
     bucket.usage.toolCalls.push(record.usage?.toolCalls)
     bucket.usage.wallMs.push(record.wallMs)
   }
-  for (const bucket of Object.values(groups)) {
-    bucket.usageMedian = {
-      promptTokens: median(bucket.usage.promptTokens),
-      outputTokens: median(bucket.usage.outputTokens),
-      toolCalls: median(bucket.usage.toolCalls),
-      wallMs: median(bucket.usage.wallMs),
+  for (const modelBuckets of Object.values(models)) {
+    for (const bucket of Object.values(modelBuckets)) {
+      bucket.usageMedian = {
+        promptTokens: median(bucket.usage.promptTokens),
+        outputTokens: median(bucket.usage.outputTokens),
+        toolCalls: median(bucket.usage.toolCalls),
+        wallMs: median(bucket.usage.wallMs),
+      }
+      delete bucket.usage
     }
-    delete bucket.usage
   }
-  return { groups }
+  return { models }
 }
