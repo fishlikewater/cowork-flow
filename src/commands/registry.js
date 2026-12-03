@@ -1,6 +1,7 @@
 import { UsageError } from '../lib/cli-flags.js';
 import { hostRegistry } from '../lib/host-assets.js';
 import { HOST_COMPONENTS, HOST_FLAGS, runHostAdd, runHostInspect, runHostList, runHostRemove } from './host.js';
+import { runProjectBoard } from './board.js';
 import { runInit } from './init.js';
 import { runMcpState } from './mcp-state.js';
 import { runSourceRefresh } from './source-refresh.js';
@@ -77,6 +78,16 @@ export const COMMANDS = [
     positional: { min: 0, max: 1, name: '[target]' },
     examples: ['cwf project sync ./my-project --dry-run'],
     run: (args, context) => runSync(args, context)
+  },
+  {
+    path: ['project', 'board'],
+    summary: 'Read-only project board: terminal summary, JSON, single-file HTML, or a local live view',
+    usage: 'project board [args...]',
+    // Everything after the command goes to the project
+    // runner unchanged; the runner owns its own options.
+    passthrough: true,
+    notes: ['Read-only: it renders task facts and never mutates task or runtime state.'],
+    run: (args, context) => runProjectBoard(args, context)
   },
   {
     path: ['host', 'add'],

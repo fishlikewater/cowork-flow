@@ -169,6 +169,7 @@ how the project is organized, see [architecture and extension](docs/architecture
 |---|---|
 | `cwf project init [target] --host <host> [--developer <name>] [--language zh-CN|en-US] [--dry-run] [--force]` | Initialize a project |
 | `cwf project sync [target] [--dry-run] [--force]` | Update the cowork-flow-managed files in a project |
+| `cwf project board [args...]` | Read-only project board: terminal summary / `--json` / single-file HTML / local live view |
 | `cwf host add <host> [--component <name>] [--dry-run] [--force] [--prune-old] [--uninstall]` | Install a machine-level host component |
 | `cwf host remove <host> [--component <name>] [--dry-run] [--force]` | Remove a machine-level host component |
 | `cwf host list [target] [--json]` | List supported hosts and what the project selected |

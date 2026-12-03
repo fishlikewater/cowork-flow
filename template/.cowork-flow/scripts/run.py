@@ -31,6 +31,7 @@ COMMAND_SCRIPTS = {
     "resume": "adapters/cli/resume.py",
     "task": "adapters/cli/task.py",
     "plan": "adapters/cli/plan.py",
+    "board": "adapters/cli/board.py",
     "get-context": "adapters/cli/get_context.py",
     "get_context": "adapters/cli/get_context.py",
     "get-developer": "adapters/cli/get_developer.py",
@@ -58,6 +59,7 @@ Common commands:
   resume
   task
   plan
+  board
   state
   get-context
   get-developer

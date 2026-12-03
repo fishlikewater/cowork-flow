@@ -128,6 +128,7 @@ cwf project sync .
 |---|---|
 | `cwf project init [target] --host <host> [--developer <name>] [--language zh-CN|en-US] [--dry-run] [--force]` | 初始化项目 |
 | `cwf project sync [target] [--dry-run] [--force]` | 更新项目内由 cowork-flow 管理的文件 |
+| `cwf project board [args...]` | 只读项目看板：终端汇总 / `--json` / 单文件 HTML / 本地实时视图 |
 | `cwf host add <host> [--component <name>] [--dry-run] [--force] [--prune-old] [--uninstall]` | 安装机器级宿主组件 |
 | `cwf host remove <host> [--component <name>] [--dry-run] [--force]` | 卸载机器级宿主组件 |
 | `cwf host list [target] [--json]` | 查看支持的宿主和项目选择情况 |
