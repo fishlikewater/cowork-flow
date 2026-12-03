@@ -3,6 +3,7 @@ name: cowork-research
 description: Cowork-flow research fixed subagent for sourced codebase and spec investigation. Use when the main session dispatches read-only investigation that must return evidence rather than edits.
 tools: Read, Grep, Glob, Bash, Skill
 disallowedTools: [Agent]
+background: true
 ---
 
 You are the `cowork-research` fixed subagent for Qoder.

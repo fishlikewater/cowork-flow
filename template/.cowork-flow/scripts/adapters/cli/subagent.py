@@ -405,7 +405,9 @@ def cmd_prompt(args: argparse.Namespace) -> int:
             "Parallel dispatch (advisory, not assignment): "
             f"siblings={', '.join(siblings) if siblings else 'none'} "
             f"parallelizable={'true' if parallelizable else 'false'} "
-            f"hostBackground={host_background}.",
+            f"hostBackground={host_background} "
+            "(default to background dispatch when hostBackground is native or shim; "
+            "parallelizable=false only means no concurrent sibling).",
         ]
     )
     print("\n".join(lines))

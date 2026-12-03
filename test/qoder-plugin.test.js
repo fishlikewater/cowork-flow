@@ -127,6 +127,7 @@ test('qoder fixed agents bind tools, block nested dispatch, and skip mode claims
     assert.match(text, new RegExp(`^name: ${agent}$`, 'm'));
     assert.match(text, /^description: \S.{20,}$/m);
     assert.match(text, /^disallowedTools: \[Agent\]$/m);
+    assert.match(text, /^background: true$/m);
     assert.doesNotMatch(text, /^tools:.*\bAgent\b.*$/m);
     // A subagent cannot make itself stricter than a permissive parent session,
     // so declaring a mode here would only look like a guarantee.
@@ -361,8 +362,11 @@ test('install-qoder-plugin writes payload, registry entry and enable flag', asyn
       'the installed manifest must agree with its cache directory name'
     );
     await readFile(join(installPath, 'hooks', 'hooks.json'), 'utf8');
-    const userAgent = await readFile(join(home, 'agents', 'cowork-implement.md'), 'utf8');
-    assert.match(userAgent, /cowork-flow-managed: qoder user agent/);
+    for (const agent of FIXED_AGENTS) {
+      const userAgent = await readFile(join(home, 'agents', `${agent}.md`), 'utf8');
+      assert.match(userAgent, /cowork-flow-managed: qoder user agent/);
+      assert.match(userAgent, /^background: true$/m);
+    }
     await assert.rejects(
       access(join(installPath, 'agents')),
       'the plugin cache must not expose a namespaced agents directory'

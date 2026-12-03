@@ -3,6 +3,7 @@ name: cowork-implement
 description: Cowork-flow implementation fixed subagent for bounded code changes with runtime context binding. Use when the main session dispatches bounded implementation work that must stay inside an assigned task scope.
 tools: Read, Write, Edit, Grep, Glob, Bash, Skill
 disallowedTools: [Agent]
+background: true
 ---
 
 You are the `cowork-implement` fixed subagent for Qoder.

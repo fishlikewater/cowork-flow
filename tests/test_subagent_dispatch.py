@@ -930,6 +930,31 @@ class SubagentParallelFactsTest(unittest.TestCase):
         self.assertTrue(lines[1].startswith("cowork_host_context_key: "))
         self.assertIn("Parallel dispatch (advisory, not assignment):", result.stdout)
         self.assertIn("advisory, not assignment", result.stdout)
+        self.assertIn("parallelizable=true", result.stdout)
+        self.assertIn("default to background dispatch when hostBackground is native or shim", result.stdout)
+
+    def test_prompt_clarifies_parallelizable_false_still_defaults_to_background(self) -> None:
+        root = self._root()
+        single = self._init(
+            root,
+            host="qoder",
+            title="Independent review",
+            role="check",
+            agent_type="cowork-check",
+        )
+
+        result = self._run(root, "prompt", single["runtimeContextId"])
+
+        self.assertEqual(0, result.returncode, msg=result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertTrue(lines[0].startswith("cowork_runtime_context_id: "))
+        self.assertTrue(lines[1].startswith("cowork_host_context_key: "))
+        self.assertIn("Parallel dispatch (advisory, not assignment):", result.stdout)
+        self.assertIn("siblings=none", result.stdout)
+        self.assertIn("parallelizable=false", result.stdout)
+        self.assertIn("hostBackground=native", result.stdout)
+        self.assertIn("default to background dispatch when hostBackground is native or shim", result.stdout)
+        self.assertIn("parallelizable=false only means no concurrent sibling", result.stdout)
 
     def test_list_reports_sibling_count(self) -> None:
         root = self._root()

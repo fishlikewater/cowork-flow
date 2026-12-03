@@ -522,6 +522,35 @@ class WorkflowParallelSessionsTest(unittest.TestCase):
             set(re.findall(r"\./\.cowork-flow/run task ([a-z-]+)", text)),
         )
 
+    def test_cowork_flow_skill_defaults_to_background_dispatch(self) -> None:
+        skill_text = re.sub(
+            r"\s+",
+            " ",
+            (ROOT / "template" / "skills" / "cowork-flow" / "SKILL.md").read_text(encoding="utf-8"),
+        )
+        self.assertIn("Default to background dispatch when the host supports it", skill_text)
+        self.assertIn(
+            "Fall back to foreground dispatch only when the host lacks background mode",
+            skill_text,
+        )
+        self.assertNotIn("Use foreground dispatch for short work", skill_text)
+
+        dispatch_text = re.sub(
+            r"\s+",
+            " ",
+            (
+                ROOT / "template" / ".cowork-flow" / "spec" / "contracts" / "subagent-dispatch.md"
+            ).read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            "`parallelizable=false` only means there is no concurrent sibling context",
+            dispatch_text,
+        )
+        self.assertIn(
+            "does not instruct the orchestrator to force foreground dispatch",
+            dispatch_text,
+        )
+
     def test_brainstorming_skill_requires_clarification_output(self) -> None:
         required_markers = (
             "active clarification gate",

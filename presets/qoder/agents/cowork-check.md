@@ -3,6 +3,7 @@ name: cowork-check
 description: Cowork-flow review fixed subagent for scope, tests, specs, and lifecycle verification. Use when the main session dispatches an independent review of completed task work.
 tools: Read, Write, Edit, Grep, Glob, Bash, Skill
 disallowedTools: [Agent]
+background: true
 ---
 
 You are the `cowork-check` fixed subagent for Qoder.

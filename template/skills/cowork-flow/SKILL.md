@@ -66,9 +66,10 @@ Dispatch follows the plan's execution strategy:
 - Parallel read-only work: `cowork-research` children may run side by side;
   dispatch two or three for independent questions instead of widening the
   main context.
-- Long-running children: prefer background dispatch when the host supports it;
-  the completion signal is the convergence point and acceptance runs after it.
-  Use foreground dispatch for short work or hosts without a background mode.
+- Default to background dispatch when the host supports it; the completion
+  signal is the convergence point and acceptance runs after it. Fall back to
+  foreground dispatch only when the host lacks background mode or the user
+  explicitly requests synchronous execution.
 - While a child runs, the main session keeps working on things that never
   touch the child's ground: read-only investigation, runtime-directory work
   (evidence, board, plan drafts, follow-up task drafts), separate worktrees.

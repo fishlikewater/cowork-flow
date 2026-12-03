@@ -81,7 +81,9 @@ facts for dispatch planning:
 These facts are advisory, not gates: disjoint ownership does not express
 dependency, and dispatch order remains the orchestrator's decision. A serial
 chain stays valid, and an `experimental` host such as `opencode` never
-defaults to parallel dispatch.
+defaults to parallel dispatch. `parallelizable=false` only means there is no
+concurrent sibling context — it does not instruct the orchestrator to force
+foreground dispatch on a host whose `hostBackground` is `native` or `shim`.
 
 ## Binding Gate
 
