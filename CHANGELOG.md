@@ -4,6 +4,12 @@
 
 ### Added
 
+## [2.9.1] - 2026-12-03
+
+### Changed
+
+- **Qoder 固定子代理默认后台执行与跨宿主默认后台派发对齐**：为 `presets/qoder/agents/` 下的三个固定子代理（`cowork-implement`、`cowork-check`、`cowork-research`）frontmatter 显式声明 `background: true`，使 Qoder 侧与 ZCode 一致稳定默认后台运行，不因主会话传入 `run_in_background: false` 退回前台；同时将 `template/skills/cowork-flow/SKILL.md` 的 `Delegation` 指引更新为支持后台的宿主默认走后台派发，并在 `subagent prompt` 输出与 `subagent-dispatch.md` 契约中澄清 `parallelizable=false` 仅表示无并发兄弟上下文、不等同于强制前台。
+
 ## [2.9.0] - 2026-12-02
 
 ### Added
@@ -588,7 +594,8 @@
 
 此版本未保留本地条目正文，详情见 [GitHub Release](https://github.com/fishlikewater/cowork-flow/releases/tag/v0.0.47)。
 
-[Unreleased]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.0...HEAD
+[Unreleased]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.1...HEAD
+[2.9.1]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.0...v2.9.1
 [2.9.0]: https://github.com/fishlikewater/cowork-flow/compare/v2.8.2...v2.9.0
 [2.8.2]: https://github.com/fishlikewater/cowork-flow/compare/v2.8.1...v2.8.2
 [2.8.1]: https://github.com/fishlikewater/cowork-flow/compare/v2.8.0...v2.8.1
