@@ -50,7 +50,7 @@ The target version is only known after the bump, so `--dry-run` does not run the
 ## Standard release flow
 
 1. Confirm that the worktree and the changelog are as expected.
-2. Run `npm run release:check` and `git diff --check`.
+2. Run `git diff --check`; run `npm run release:check` only when you need the full local proof (for example, the release changes are not covered by CI).
 3. For stability changes, repeat the template tests as described in the previous section.
 4. Run `npm run release -- <release-type>`; the CI route uses `--no-publish`, which pushes the tag to CI.
 5. The script syncs `package.json`, the lockfile, `template/.cowork-flow/.version`, and every plugin manifest bundled with the package.

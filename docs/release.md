@@ -50,7 +50,7 @@ npm run test:template:full
 ## 标准发布流程
 
 1. 确认工作树和更新日志符合预期。
-2. 运行 `npm run release:check` 和 `git diff --check`。
+2. 运行 `git diff --check`；需要本地全量证明（例如发布改动未被 CI 覆盖）时，再运行 `npm run release:check`。
 3. 稳定性改动按上一节重复模板测试。
 4. 运行 `npm run release -- <release-type>`；CI 通道使用 `--no-publish`，它会把 tag 推给 CI。
 5. 脚本同步 `package.json`、lockfile、`template/.cowork-flow/.version` 和所有随包插件清单。
