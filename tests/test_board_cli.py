@@ -341,10 +341,16 @@ class BoardCliTests(unittest.TestCase):
                 server.server_close()
                 thread.join(timeout=10)
 
-            # The port is immediately reusable: zero socket residue.
+            # The port is immediately reusable: zero socket residue. The
+            # probe opts into SO_REUSEADDR like serve_board's own listener:
+            # on Linux the served HTTP connections linger in TIME_WAIT after
+            # the close (server-side FIN), and a plain bind reports that as a
+            # false residue. A leaked *listener* still blocks the bind even
+            # with SO_REUSEADDR, so the guard keeps its teeth.
             import socket
 
             probe = socket.socket()
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 probe.bind((bound_host, bound_port))
             finally:
