@@ -43,12 +43,33 @@ jobs:
         shell: bash -e -o pipefail {0}
         run: npm run release:check 2>&1 | tee gate.log
 
+      # GitHub caps ::error:: annotations at 10 per step, so the failing lines
+      # and the log tail are reported from separate steps — otherwise the tail
+      # (the part that shows a stage failing without any grep-pattern match,
+      # e.g. pack:check's bytecode report) is silently dropped.
       - name: Report failing lines
         if: failure()
         run: |
-          grep -nE "^not ok |✖ |^FAIL|Error:|error:" gate.log | head -12 > failing-lines.txt || true
-          tail -20 gate.log >> failing-lines.txt
+          grep -nE "^not ok |✖ |^FAIL|^ERROR|Error:|error:|npm error|pack:check found" gate.log | head -10 > failing-lines.txt || true
           while IFS= read -r line; do echo "::error::$line"; done < failing-lines.txt
+
+      - name: Report gate log tail (older)
+        if: failure()
+        run: |
+          tail -30 gate.log | head -10 > gate-tail-1.txt
+          while IFS= read -r line; do echo "::error::$line"; done < gate-tail-1.txt
+
+      - name: Report gate log tail (middle)
+        if: failure()
+        run: |
+          tail -20 gate.log | head -10 > gate-tail-2.txt
+          while IFS= read -r line; do echo "::error::$line"; done < gate-tail-2.txt
+
+      - name: Report gate log tail (last)
+        if: failure()
+        run: |
+          tail -10 gate.log > gate-tail-3.txt
+          while IFS= read -r line; do echo "::error::$line"; done < gate-tail-3.txt
 
   windows-core:
     runs-on: windows-latest
@@ -143,4 +164,19 @@ jobs:
         run: pip install "pytest>=8"
 
       - name: Run Python repository tests
-        run: python -m pytest -q
+        shell: bash -e -o pipefail {0}
+        run: python -m pytest -q 2>&1 | tee pytest.log
+
+      # Same 10-annotation-per-step cap as the main job: report the pytest tail
+      # from two steps so a 3.13-only failure stays readable without a login.
+      - name: Report pytest tail (older)
+        if: failure()
+        run: |
+          tail -20 pytest.log | head -10 > pytest-tail-1.txt
+          while IFS= read -r line; do echo "::error::$line"; done < pytest-tail-1.txt
+
+      - name: Report pytest tail (last)
+        if: failure()
+        run: |
+          tail -10 pytest.log > pytest-tail-2.txt
+          while IFS= read -r line; do echo "::error::$line"; done < pytest-tail-2.txt
