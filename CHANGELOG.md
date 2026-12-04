@@ -4,6 +4,12 @@
 
 ### Added
 
+## [2.9.2] - 2026-12-04
+
+### Added
+
+- **只读项目看板**：新增 `./.cowork-flow/run board`（全局 `cwf project board`）——面向人类与脚本的只读项目全景视图，聚合活动任务（状态、分支租约与当前分支冲突、AC 勾选与证据覆盖、依赖阻断、最新复核结论、目标与被拒方案）与最近归档任务（默认 20 条，`--archive 0|all`），单任务事实完全复用既有 `task_board`/`fact_view`/`task_lease`/`ac_evidence`/`review_receipt` 服务，不做第二套解析。四种互斥出口：终端汇总（含 `--status`/`--mine` 过滤）、`--json` 快照、单文件离线 HTML（默认 `.cowork-flow/.runtime/board.html`，被运行时自忽略，不产生 git 未跟踪文件；零外链、内嵌 JSON 防 `</script>` 注入、客户端仅 DOM 文本节点渲染、完整只读工具栏：刷新/自动刷新/复制更新命令/展开折叠/重置筛选/深浅色主题/复制下载 JSON/单任务路径与只读命令复制）与本地实时视图 `--serve`（自动分配 `127.0.0.1` 空闲端口并打开浏览器，`--no-open`/`--port` 可选；仅响应 `GET /` 与 `GET /api/board`，非 GET 一律 405；live 模式点「刷新」真实重扫磁盘并无刷更新 DOM，离线模式自动退化为 reload；全内存运行零 PID/临时文件，Ctrl+C 退出即时释放端口）。Node 侧新增共享透传层 `src/lib/project-runner.js`（`cwf mcp serve` 同步委托，含 SIGINT/SIGTERM 转发回收，`--serve` 无孤儿进程），`cwf project board` 在项目根及子目录自动定位透传。CLI/服务/HTML/透传共 9 项 pytest + node 套件守卫，含 XSS 转义、405 写拒绝、端口释放与磁盘零残留的变异验证红测。
+
 ## [2.9.1] - 2026-12-03
 
 ### Changed
@@ -594,7 +600,8 @@
 
 此版本未保留本地条目正文，详情见 [GitHub Release](https://github.com/fishlikewater/cowork-flow/releases/tag/v0.0.47)。
 
-[Unreleased]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.1...HEAD
+[Unreleased]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.2...HEAD
+[2.9.2]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.1...v2.9.2
 [2.9.1]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.0...v2.9.1
 [2.9.0]: https://github.com/fishlikewater/cowork-flow/compare/v2.8.2...v2.9.0
 [2.8.2]: https://github.com/fishlikewater/cowork-flow/compare/v2.8.1...v2.8.2
