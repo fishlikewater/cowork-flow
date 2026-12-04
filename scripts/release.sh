@@ -164,12 +164,16 @@ if ! git diff --quiet -- AGENTS.md; then
   echo "note: sync --force overwrote AGENTS.md customization; restored from HEAD" >&2
 fi
 
-# npm test covers package tests only; the Python services suite is the
-# runtime gate for the shipped scripts and has caught whole-platform
-# regressions (1.2.0 Windows encodings) that the Node tests cannot see.
-python3 -m pytest tests/ -q || python -m pytest tests/ -q || exit $?
-
-run_step npm run test:all || exit $?
+# CI owns the full verification matrix: the publish workflow gates npm on a
+# green CI run of the exact release commit, so the local pre-flight only
+# proves what only a local checkout knows — self-instance drift, mirror
+# hygiene, packaging composition, and the fast smoke suites. The full suites
+# take ~20 minutes locally (the same pytest suite is ~7x slower on Windows
+# than CI Linux) and grow with the test count; CI runs them in parallel.
+# For a full local proof before releasing, run `npm run release:check`.
+run_step npm run pack:check || exit $?
+run_step npm run test:fast || exit $?
+run_step npm run test:template || exit $?
 
 # Everything above is the real pre-flight; everything below mutates the tree,
 # so --dry-run stops here. The CHANGELOG gate cannot run before the bump (the

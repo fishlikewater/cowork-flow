@@ -4,6 +4,10 @@
 
 ### Added
 
+### Changed
+
+- **发布预检改为本地事实门禁，全量验证移交 CI**：`scripts/release.sh` 本地预检不再执行全量测试套件（Python `tests/` 双跑与 `npm run test:all`），改为"本地只验证本地事实"序列——`release-gates` → `source:refresh` → `sync --force`（含 `AGENTS.md` 守卫）→ `pack:check` → `test:fast` → `test:template`（core）。全量矩阵（pytest / `test:node:full` / `test:template:full`）由 CI 四 job 并行承担，publish workflow 以发布提交的 CI 全绿为 npm 上架硬门禁；需要本地全量证明时手工运行 `npm run release:check`。发版预检墙钟从约 22 分钟降到 ≤10 分钟，且不再随全量套件增长。`test/release.test.js` 命令日志序列锁同步更新，删除孤儿 python3 fake，并新增负向断言——本地预检日志不得出现 pytest / test:all。
+
 ## [2.9.2] - 2026-12-04
 
 ### Added

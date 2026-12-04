@@ -41,7 +41,7 @@ npm run test:template:full
 | `npm run release -- minor --no-publish` | 完成版本、提交和 tag，推送 commit 与 tag，但不执行 `npm publish`；由 CI 发布 |
 | `npm run release -- --dry-run` | 运行发布前检查，停在版本 bump 之前 |
 
-`npm run release` 内部跑的是 `test:all`，不是 `release:check`：它在跑测试前先执行 `source:refresh` 与 `sync --force`，漂移已被抹平，因此缺的只是 `doctor` 这一半。发布前请按标准流程先单独跑一次 `release:check`。
+`npm run release` 的本地预检只验证只有本地知道的事实：自实例漂移（`release-gates`、`sync --force` 与 `AGENTS.md` 守卫）、镜像卫生（`source:refresh`）、打包组成（`pack:check`）和快面冒烟套件（`test:fast`、`test:template`）。全量测试矩阵（pytest、`test:node:full`、`test:template:full`）由 GitHub Actions 在发布提交上并行验证，publish workflow 以 CI 全绿为 npm 上架硬门禁。需要本地全量证明时手工运行 `npm run release:check`。
 
 `--dry-run` 不是只读命令。它会先要求 Git 工作树和暂存区干净，再执行 `source:refresh` 和 `sync --force`，因此可能刷新仓库中被忽略的运行副本，并临时覆盖后恢复 `AGENTS.md`。它不会改版本文件、提交、打 tag 或发布；如果检查开始时已有本地修改，脚本会在任何刷新前停止。
 

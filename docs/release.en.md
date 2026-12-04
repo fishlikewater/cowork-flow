@@ -41,7 +41,7 @@ npm run test:template:full
 | `npm run release -- minor --no-publish` | Finish the version, commit, and tag, push the commit and tag, but do not run `npm publish`; CI publishes |
 | `npm run release -- --dry-run` | Run the pre-release checks and stop before the version bump |
 
-`npm run release` runs `test:all` internally, not `release:check`: before running the tests it executes `source:refresh` and `sync --force`, so drift is already erased and only the `doctor` half is missing. Before releasing, run `release:check` separately as the standard flow requires.
+`npm run release` runs a local pre-flight that only proves what only a local checkout knows: self-instance drift (`release-gates`, the `sync --force` and `AGENTS.md` guards), mirror hygiene (`source:refresh`), packaging composition (`pack:check`), and the fast smoke suites (`test:fast`, `test:template`). The full test matrix (pytest, `test:node:full`, `test:template:full`) runs in parallel on GitHub Actions against the release commit, and the publish workflow gates npm on a green CI run. For a full local proof, run `npm run release:check` manually.
 
 `--dry-run` is not a read-only command. It first requires a clean Git worktree and index, then runs `source:refresh` and `sync --force`, so it may refresh ignored runtime copies in the repository and temporarily overwrite and then restore `AGENTS.md`. It does not change version files, commit, tag, or publish; if local changes exist when the check starts, the script stops before any refresh.
 

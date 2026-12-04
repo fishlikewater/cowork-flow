@@ -149,18 +149,6 @@ async function createFakeCommands(t, options = {}) {
     { encoding: 'utf8', mode: 0o755 }
   );
 
-  // release.sh gates on the Python services suite before test:all; the fake
-  // covers the python3-first invocation (the python fallback stays unreached).
-  await writeFile(
-    join(binDir, 'python3'),
-    [
-      '#!/bin/sh',
-      `printf 'python3 %s\\n' "$*" >> "${logPath}"`,
-      'exit 0'
-    ].join('\n'),
-    { encoding: 'utf8', mode: 0o755 }
-  );
-
   return {
     logPath,
     env: {
@@ -208,7 +196,9 @@ test('release shell script defaults to patch and syncs template version before p
   });
 
   assert.match(result.stdout, /> npm run source:refresh/);
-  assert.match(result.stdout, /> npm run test:all/);
+  assert.match(result.stdout, /> npm run pack:check/);
+  assert.match(result.stdout, /> npm run test:fast/);
+  assert.match(result.stdout, /> npm run test:template/);
   // The drift gate must run before source:refresh rewrites the live copies:
   // it is what stops a release that would discard work only in .cowork-flow/.
   const gateLine = result.stdout.indexOf('> node scripts/release-gates.js');
@@ -217,18 +207,26 @@ test('release shell script defaults to patch and syncs template version before p
     'release.sh must run the drift gate before source:refresh'
   );
   assert.equal(await readFile(join(repo, 'template', '.cowork-flow', '.version'), 'utf8'), '0.0.6\n');
-  assert.deepEqual(await readCommands(fakeCommands.logPath), [
+  const commands = await readCommands(fakeCommands.logPath);
+  assert.deepEqual(commands, [
     'npm run source:refresh',
     'git diff --quiet -- AGENTS.md',
     'git diff --quiet -- AGENTS.md',
-    'python3 -m pytest tests/ -q',
-    'npm run test:all',
+    'npm run pack:check',
+    'npm run test:fast',
+    'npm run test:template',
     'npm version patch --no-git-tag-version',
     'git add package.json package-lock.json template/.cowork-flow/.version',
     'git commit -m chore(release): 0.0.6',
     'git tag v0.0.6',
     'npm publish'
   ]);
+  // The full suites are CI-only; a local pre-flight that re-runs them would
+  // silently regrow the ~22-minute local release check this script avoids.
+  assert.ok(
+    !commands.some((line) => /pytest|test:all/.test(line)),
+    'the local pre-flight must not run the full suites'
+  );
 });
 
 test('release shell script stops before the bump under --dry-run', async (t) => {
@@ -254,8 +252,9 @@ test('release shell script stops before the bump under --dry-run', async (t) => 
     'npm run source:refresh',
     'git diff --quiet -- AGENTS.md',
     'git diff --quiet -- AGENTS.md',
-    'python3 -m pytest tests/ -q',
-    'npm run test:all'
+    'npm run pack:check',
+    'npm run test:fast',
+    'npm run test:template'
   ]);
   assert.equal(JSON.parse(await readFile(join(repo, 'package.json'), 'utf8')).version, '0.0.5');
   assert.equal(await readFile(join(repo, 'template', '.cowork-flow', '.version'), 'utf8'), '0.0.5\n');
@@ -326,8 +325,9 @@ test('release shell script accepts explicit npm version type', async (t) => {
     'npm run source:refresh',
     'git diff --quiet -- AGENTS.md',
     'git diff --quiet -- AGENTS.md',
-    'python3 -m pytest tests/ -q',
-    'npm run test:all',
+    'npm run pack:check',
+    'npm run test:fast',
+    'npm run test:template',
     'npm version minor --no-git-tag-version',
     'git add package.json package-lock.json template/.cowork-flow/.version',
     'git commit -m chore(release): 0.1.0',
@@ -354,8 +354,9 @@ test('release shell script publishes an explicit --version without bumping', asy
     'npm run source:refresh',
     'git diff --quiet -- AGENTS.md',
     'git diff --quiet -- AGENTS.md',
-    'python3 -m pytest tests/ -q',
-    'npm run test:all',
+    'npm run pack:check',
+    'npm run test:fast',
+    'npm run test:template',
     'npm version 0.0.7 --no-git-tag-version',
     'git add package.json package-lock.json template/.cowork-flow/.version',
     'git commit -m chore(release): 0.0.7',
@@ -381,8 +382,9 @@ test('release shell script skips the bump when already at the requested version'
     'npm run source:refresh',
     'git diff --quiet -- AGENTS.md',
     'git diff --quiet -- AGENTS.md',
-    'python3 -m pytest tests/ -q',
-    'npm run test:all',
+    'npm run pack:check',
+    'npm run test:fast',
+    'npm run test:template',
     'git add package.json package-lock.json template/.cowork-flow/.version',
     'git commit -m chore(release): 0.0.5',
     'git tag v0.0.5',
@@ -408,8 +410,9 @@ test('release shell script continues past a no-op commit on a clean tree', async
     'npm run source:refresh',
     'git diff --quiet -- AGENTS.md',
     'git diff --quiet -- AGENTS.md',
-    'python3 -m pytest tests/ -q',
-    'npm run test:all',
+    'npm run pack:check',
+    'npm run test:fast',
+    'npm run test:template',
     'git add package.json package-lock.json template/.cowork-flow/.version',
     'git commit -m chore(release): 0.0.5',
     'git tag v0.0.5',
@@ -436,8 +439,9 @@ test('release shell script skips npm publish under --no-publish', async (t) => {
     'npm run source:refresh',
     'git diff --quiet -- AGENTS.md',
     'git diff --quiet -- AGENTS.md',
-    'python3 -m pytest tests/ -q',
-    'npm run test:all',
+    'npm run pack:check',
+    'npm run test:fast',
+    'npm run test:template',
     'npm version minor --no-git-tag-version',
     'git add package.json package-lock.json template/.cowork-flow/.version',
     'git commit -m chore(release): 0.1.0',
@@ -465,8 +469,9 @@ test('release shell script treats a repeated --no-publish as idempotent', async 
     'npm run source:refresh',
     'git diff --quiet -- AGENTS.md',
     'git diff --quiet -- AGENTS.md',
-    'python3 -m pytest tests/ -q',
-    'npm run test:all',
+    'npm run pack:check',
+    'npm run test:fast',
+    'npm run test:template',
     'npm version patch --no-git-tag-version',
     'git add package.json package-lock.json template/.cowork-flow/.version',
     'git commit -m chore(release): 0.0.6',
@@ -493,8 +498,9 @@ test('release shell script accepts --no-publish ahead of the release type', asyn
     'npm run source:refresh',
     'git diff --quiet -- AGENTS.md',
     'git diff --quiet -- AGENTS.md',
-    'python3 -m pytest tests/ -q',
-    'npm run test:all',
+    'npm run pack:check',
+    'npm run test:fast',
+    'npm run test:template',
     'npm version patch --no-git-tag-version',
     'git add package.json package-lock.json template/.cowork-flow/.version',
     'git commit -m chore(release): 0.0.6',
@@ -594,8 +600,9 @@ test('release shell script reuses an existing release tag at HEAD and continues 
     'npm run source:refresh',
     'git diff --quiet -- AGENTS.md',
     'git diff --quiet -- AGENTS.md',
-    'python3 -m pytest tests/ -q',
-    'npm run test:all',
+    'npm run pack:check',
+    'npm run test:fast',
+    'npm run test:template',
     'git add package.json package-lock.json template/.cowork-flow/.version',
     'git commit -m chore(release): 0.0.5',
     'npm publish'
@@ -638,7 +645,7 @@ test('release shell script rejects a malformed --version before running anything
 
 test('release shell script stops after the first failed command', async (t) => {
   if (skipWithoutShell(t)) return;
-  const fakeCommands = await createFakeCommands(t, { failWhen: 'npm run test:all' });
+  const fakeCommands = await createFakeCommands(t, { failWhen: 'npm run test:fast' });
 
   await assert.rejects(
     execFileAsync(shellRunner, ['scripts/release.sh', 'major'], {
@@ -653,8 +660,8 @@ test('release shell script stops after the first failed command', async (t) => {
     'npm run source:refresh',
     'git diff --quiet -- AGENTS.md',
     'git diff --quiet -- AGENTS.md',
-    'python3 -m pytest tests/ -q',
-    'npm run test:all'
+    'npm run pack:check',
+    'npm run test:fast'
   ]);
 });
 
