@@ -7,6 +7,7 @@
 ### Changed
 
 - **发布预检改为本地事实门禁，全量验证移交 CI**：`scripts/release.sh` 本地预检不再执行全量测试套件（Python `tests/` 双跑与 `npm run test:all`），改为"本地只验证本地事实"序列——`release-gates` → `source:refresh` → `sync --force`（含 `AGENTS.md` 守卫）→ `pack:check` → `test:fast` → `test:template`（core）。全量矩阵（pytest / `test:node:full` / `test:template:full`）由 CI 四 job 并行承担，publish workflow 以发布提交的 CI 全绿为 npm 上架硬门禁；需要本地全量证明时手工运行 `npm run release:check`。发版预检墙钟从约 22 分钟降到 ≤10 分钟，且不再随全量套件增长。`test/release.test.js` 命令日志序列锁同步更新，删除孤儿 python3 fake，并新增负向断言——本地预检日志不得出现 pytest / test:all。
+- **方向文档新增下一阶段整体规划**：`docs/direction.md` 与英文对页新增「下一阶段整体规划」一章——主线为项目内持久事实与长任务上下文连续性，四个里程碑依次为长任务事实恢复与任务结果、证据新鲜度与失效原因、跨宿主一致性、OpenSpec / Spec Kit 只读互操作（条件触发），每阶段写明进入门槛与停止条件，路线为建议项、各里程碑独立立项；互操作观察项改为条件触发，度量指标相应补充；无行为变更。
 
 ## [2.9.2] - 2026-12-04
 
