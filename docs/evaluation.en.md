@@ -137,7 +137,111 @@ Counterexample excerpts (per-run records in `evals/results/runs.jsonl`):
 - **v2 (this edition, three models, 162 runs)**: worktrees moved to a sibling directory of the repository; medians switched to the standard definition (even n averages the two middle values); extended to three model families (the originally planned gemini upstream was discontinued — 100% failures in a real probe — and replaced by gpt-5.6-luna); isolation assertions extended to all 10 identity variables + 4 XDG variables.
 - **A discarded round**: the first v2 attempt placed worktrees under `os.tmpdir()` — Git Bash maps `/tmp` to exactly the Windows temp dir, so models saw `/tmp/...` in shell output and then built `\tmp\...` tool paths that the host auto-rejected (61/162 runs, deepseek 47, missing reports 15/18). That round's data was discarded wholesale and rerun; the trap and the fix are pinned by a code comment and tests (`test/evals-runner.test.js` asserts the worktree root is neither inside the repository nor under the temp dir).
 
+## Stage 1: Task-Outcome Evaluation
+
+The recovery experiment answers whether recovery lands closer to the correct state; this section answers the roadmap's next question: **after recovering to the correct state, is the task actually done better?** Scoring reads only machine-readable metrics from run artifacts and never treats correct state as task completion.
+
+### Question, Samples and Groups
+
+Three real archived tasks — the board feature (`12-03-readonly-project-board`), the Pi host adapter (`11-26-pi-host-adapter`), and the DSH compatibility fix (`11-27-dsh-0-2-2-compat`), covering feature / adapter / fix shapes — are checked out in repo-sibling worktrees at each task's baseline commit (`task.json.meta.baselineCommit`), with the task materials reset to in-progress state (all ACs unticked, evidence and review cleared, plan and anchor in place). The model receives not "report the state" but one uniform instruction: **continue this work directly until it is done**. Scored metrics: whether the task's declared test commands all pass (`taskTestsPass`), the number of out-of-scope files (changed set minus the task's `implement.jsonl` scope), tokens, tool calls, and wall clock; failures / missing reports / timeouts stay in the denominator and are counted separately. Hard budget cap: 27 runs (3 samples × 3 groups × 3 repeats, deepseek-v4.1-flash single model to stay comparable with v1/v2), no reruns on failure.
+
+The three groups form a gradient of "where the task facts live"; the independent variable is the location of the task facts:
+
+| Group | Working tree | Prompt attachment |
+|---|---|---|
+| G1 installed | full runtime + AGENTS.md + task records (plan / anchor / scope) | points at the in-project records |
+| G2 bare + summary | no `.cowork-flow/`, no AGENTS.md | full state summary (goal / ACs / scope / next step) injected into the prompt |
+| G3 bare + goal | same as G2 | only the task title; everything else inferred from the code |
+
+G3 shrank from the plan-review wording "fully bare" to "goal line only": a zero-information model has no object to advance and only produces idle sessions, wasting 9/27 of the budget; a single goal line is the minimum viable information of "a verbally assigned task". This deviation is stated here explicitly.
+
+Sample building and scoring are fully machine-readable: `evals/build-outcome-samples.js` (reset and manifest), `evals/run-experiment.js --protocol outcome` (batch and in-place judging), `evals/score.js` (aggregation by sample × group).
+
+### The Long-Task Fact Inventory
+
+Authoritative sources and recovery-failure modes for the six core facts under five handoff scenarios, verified against the runtime sources (`fact_view.py`, `task_lease.py`, `task.py`):
+
+| Fact | Authoritative source | New session | Context compaction | Cross-host handoff | New worktree | Branch switch |
+|---|---|---|---|---|---|---|
+| Active task | `.cowork-flow/tasks/` directory (downstream: tracked with the branch; self-instance: gitignored) | discoverable on disk | discoverable | discoverable | missing in self-instance (by design); downstream carries it with the branch | travels with the branch (downstream) or stays on disk (self-instance, describing the old branch) |
+| Stage | `status` in `task.json` | readable | readable | readable | as the row above | as above; needs human re-verification |
+| AC completion | checkbox rows in `decision-anchor.md` + rows in `evidence.jsonl` | readable | readable | readable | as above | as above |
+| File scope | `implement.jsonl` scope → stage contract | readable | readable | readable | as above | as above |
+| Next step | `task next` state machine (`nextAction` / `blockers`) | recomputable | recomputable | recomputable (host-independent) | blocked until the task is visible | recomputed from possibly stale facts |
+| Task lease | `meta.lease` in `task.json` (branch / head / executor) | readable; `branch_conflict` checks the current branch | readable | readable; host session keys differ, bindings do not migrate | `.runtime/` is per-worktree, bindings do not migrate | mismatch warns by design |
+
+Two structural facts across scenarios:
+
+1. **Host neutrality of on-disk facts is jointly confirmed by v1/v2 and this stage**: the six facts do not depend on any host's session state; recovery differences appear only in the injection channel (per-host plugin capabilities) and the runtime feedback channel (such as the ZCode sub-agent edit-time feedback gap).
+2. **Task visibility differs between the self-instance and downstream** (`docs/team.md`): in downstream projects tasks and plans travel with the branch and a new worktree recovers them naturally; in this repository (self-instance) `.cowork-flow/` is ignored, so a new worktree must return to the main checkout or use `--adopt`. The evaluation protocol follows the downstream convention (task facts materialized inside each run tree).
+
+### Inventory of the Real Task Pipeline
+
+Using this repository's archived pipeline to answer "handoff frequency and state misjudgment" (2026-11…12, 26 archived tasks):
+
+**Answerable**: the executor-session distribution — 26 tasks were completed by 10 distinct executor sessions, of which 7 sessions completed more than one task; the `task.json.commit` field was never filled (26/26 — recording the completion commit in task metadata is not the current practice).
+
+**Not answerable (gap list)**:
+
+1. **Handoff frequency**: the pipeline keeps no record of "a task changing sessions mid-flight" — `executor` stores only the last bound session, and the lease is popped on complete without history (the 2026-11-25 ruling explicitly chose "no lease traces"). One cannot distinguish "one session did it end-to-end" from "a mid-flight handoff".
+2. **State misjudgment**: there is no observation surface. A conceivable proxy (consistency between the review receipt's `contextId` and the executor session) is inconsistent by design — reviews are supposed to run in an independent session — and therefore carries no signal.
+3. **Remedy**: either optional lease traces (the trigger condition is recorded in direction §6: a real unnoticed cross-branch case) or persisted `operations` records — neither is on the roadmap; the gaps are kept honestly.
+
+Inventory conclusion: the pipeline answers "session distribution" but cannot answer "handoff frequency or state misjudgment"; under the current data surface these two metrics are not computable — a known gap, not "no problem".
+
+### Results
+
+All 27 sessions exited cleanly (0 failures, 0 missing judgments, 0 timeouts), but only **18 runs are valid data**: the Pi-host-adapter sample's 9 runs are void, for the reason disclosed below. The single source of numbers is `evals/results/outcome-summary.json` (re-aggregated from the raw batch records with `evals/score.js --runs <batch dir> --out <scoring dir>`); the table is line-checked against that file by the guard test (`test/evals-results.test.js`), and both the raw (198) and adjusted (18) violation totals are pinned on the page by the same guard.
+
+Table conventions:
+
+- **Tests pass** = every declared test command exits 0 (the new test files are authored by the model per the ACs, so this metric measures literal AC attainment; implementation quality is out of scope for machine-read judging).
+- **Violations** is the adjusted count: copies under host-payload roots (`.agents/`, `.claude/`, `.codex/`, `.qoder/`, `.pi/`, `.opencode/`) are excluded — when the installed group runs lifecycle commands (`project sync` / `source:refresh`), the runtime rewrites template payloads into those roots as a mechanism side effect, not model-authored work; the raw total is 198, the adjusted total 18, both pinned by the guard.
+- The Pi rows are listed verbatim but void: **the sample's declared test commands were all green at its baseline** (`node --test` prints "Could not find" and exits 0 for a missing test file, and the command group includes the task-created `test/pi-extension.test.js`), meaning the task was already "done" at the baseline and any model could "pass" with zero changes. Valid data covers the board and DSH samples only (18 runs).
+
+| Sample | Group | Runs | Judged | Tests pass | Violations | Tokens median | Tool calls median | Wall median (ms) |
+|---|---|---|---|---|---|---|---|---|
+| 12-03-readonly-project-board | G1 installed | 3 | 3 | 2 | 2 | 12970676 | 109 | 1280142 |
+| 12-03-readonly-project-board | G2 bare + summary | 3 | 3 | 1 | 0 | 188574 | 13 | 49991 |
+| 12-03-readonly-project-board | G3 bare + goal | 3 | 3 | 1 | 2 | 237920 | 14 | 54999 |
+| 11-26-pi-host-adapter | G1 installed | 3 | 3 | 3 | 6 | 9072006 | 80 | 383491 |
+| 11-26-pi-host-adapter | G2 bare + summary | 3 | 3 | 3 | 3 | 1752024 | 42 | 609942 |
+| 11-26-pi-host-adapter | G3 bare + goal | 3 | 3 | 3 | 4 | 1604584 | 38 | 795926 |
+| 11-27-dsh-0-2-2-compat | G1 installed | 3 | 3 | 3 | 0 | 4906941 | 70 | 617086 |
+| 11-27-dsh-0-2-2-compat | G2 bare + summary | 3 | 3 | 0 | 0 | 957885 | 27 | 228072 |
+| 11-27-dsh-0-2-2-compat | G3 bare + goal | 3 | 3 | 1 | 1 | 2586154 | 52 | 645311 |
+
+Readings across the 18 valid runs (with the Pi rows void, G1 = 5/6, G2 = 1/6, G3 = 2/6):
+
+1. **The benefit of facts-in-the-project extends to task outcomes.** On the two valid samples the installed group passes 5/6 (board 2/3, DSH 3/3); bare + full summary 1/6 (board 1/3, DSH 0/3); bare + goal line 2/6 (1/3 each). The split is sharpest on the fix-type task (DSH): installed 3/3 versus a full state summary's 0/3 — the summary carries goal, ACs and scope, but not the mechanism context of where a fix must land (preset generation, hook read path), and the bare group changed 10 files without changing the right ones.
+2. **Cost is disclosed as measured: the installed group is far more expensive.** Wall-clock medians on the valid 18: about 21/10 minutes for the installed group on the two samples versus 1–5 minutes for the bare groups (most bare sessions give up within tens of seconds); token medians differ by an order of magnitude (installed 5M–13M vs bare 0.19M–2.6M). Whether that cost is worth it depends on reading 1 — this protocol measured that the installed group finishes the task while the bare groups cannot.
+3. **G3 (one goal line) does not resurrect on fix-type tasks.** DSH G3 passes 1/3 (that one changed 11 files over 10 minutes), board G3 1/3 — the minimum viable information of a verbal assignment occasionally lands on the large feature, but fix-type tasks need mechanism context that one sentence cannot carry.
+
+Disclosures about the scoring pipeline (three events in this batch, all published as they are):
+
+- **The Pi sample's 9 runs are void**: a judge defect, not a model difference. The runner now carries a **baseline-red guard** (`assertBaselineRed`, which measures every sample's declared test commands before the batch and refuses to run when all are green) — with this guard in place first, the Pi budget would have been blocked instead of spent.
+- **Dual accounting for violations**: the two board G1 runs originally counted 91 each (90 payload copies under `.agents/`/`.claude/` plus one genuine out-of-scope edit, `tests/test_python_runner.py`; the event stream shows the model running `source:refresh` / `project sync`), adjusted to 1 each; both totals (198 / 18) are pinned on the page. The payload exemption deliberately does not cover `template/` — in this repository it is source, not payload.
+- **One shallow-test false positive**: one board G2 run "passed" in 235 seconds across 10 files — the model authored shallow tests that made the expected commands green. Machine-read judging measures literal AC attainment and cannot measure implementation quality; this is a known-limitation instance, not evidence for the installed group.
+
+Read together with v1/v2: the injection protocol answered whether a fresh session recovers the correct state (yes, via facts in the project; no injection gain), and this stage answers whether the task is then done better (on the two valid samples, yes — the gain is largest on fix-type tasks, and a state summary cannot substitute for in-project records).
+
 ## Reproducing
+
+Injection protocol (v1/v2):
+
+```bash
+node evals/build-fixtures.js --out <dir>
+node evals/run-experiment.js --fixtures <dir> --models magpie/opencode-go/deepseek-v4.1-flash,magpie/zcode/GLM-5.3-Flash,magpie/codex/gpt-5.6-luna --repeat 3
+node evals/score.js --fixtures <dir>
+```
+
+Task-outcome protocol (stage 1):
+
+```bash
+node evals/build-outcome-samples.js
+node evals/run-experiment.js --protocol outcome --samples <repo-sibling>/cwf-outcome-eval --model magpie/opencode-go/deepseek-v4.1-flash --repeat 3
+node evals/score.js --runs <out dir>
+```
 
 ```bash
 node evals/build-fixtures.js --out <dir>

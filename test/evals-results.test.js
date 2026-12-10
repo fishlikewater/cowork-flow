@@ -65,3 +65,60 @@ test('runs cover the declared multi-model sample size', () => {
     assert.ok(row.model, 'every run row must record its model')
   }
 })
+
+// Stage 1 (task-outcome protocol): the published sample × group table must be
+// rebuildable from outcome-summary.json, and the payload-adjusted violation
+// counts must not silently swallow the raw counts recorded at run time.
+const OUTCOME_SUMMARY_PATH = join(repoRoot, 'evals', 'results', 'outcome-summary.json')
+const OUTCOME_RUNS_PATH = join(repoRoot, 'evals', 'results', 'outcome-runs.jsonl')
+const OUTCOME_SAMPLES = ['12-03-readonly-project-board', '11-26-pi-host-adapter', '11-27-dsh-0-2-2-compat']
+const OUTCOME_GROUPS = ['installed', 'bare-summary', 'bare-goal']
+const OUTCOME_GROUP_LABELS = {
+  zh: { installed: 'G1 安装 cowork-flow', 'bare-summary': 'G2 裸 + 状态摘要', 'bare-goal': 'G3 裸 + 仅目标' },
+  en: { installed: 'G1 installed', 'bare-summary': 'G2 bare + summary', 'bare-goal': 'G3 bare + goal' },
+}
+
+function expectedOutcomeRow(sample, group, bucket, labels) {
+  return [
+    `| ${sample}`,
+    labels[group],
+    `${bucket.n}`,
+    `${bucket.judged}`,
+    `${bucket.taskTestsPass}`,
+    `${bucket.scopeViolationsTotal}`,
+    `${bucket.usageMedian.promptTokens}`,
+    `${bucket.usageMedian.toolCalls}`,
+    `${bucket.usageMedian.wallMs}`,
+  ].join(' | ') + ' |'
+}
+
+test('stage-1 outcome tables equal outcome-summary.json for every sample and group', () => {
+  assert.ok(existsSync(OUTCOME_SUMMARY_PATH), 'outcome-summary.json must exist (run evals/score.js --runs <outcome dir> first)')
+  const summary = JSON.parse(readFileSync(OUTCOME_SUMMARY_PATH, 'utf8'))
+  assert.equal(summary.protocol, 'outcome')
+  assert.equal(summary.totalRuns, 27, 'the published stage-1 edition is the 27-run batch')
+  for (const [lang, file] of [['zh', 'docs/evaluation.md'], ['en', 'docs/evaluation.en.md']]) {
+    const page = readFileSync(join(repoRoot, file), 'utf8')
+    for (const sample of OUTCOME_SAMPLES) {
+      for (const group of OUTCOME_GROUPS) {
+        const row = expectedOutcomeRow(sample, group, summary.samples[sample][group], OUTCOME_GROUP_LABELS[lang])
+        assert.ok(page.includes(row), `${file} must contain the outcome ${sample} / ${group} row exactly as summarized:\n${row}`)
+      }
+    }
+  }
+})
+
+test('stage-1 raw violation counts stay auditable on the result page', () => {
+  const rows = readFileSync(OUTCOME_RUNS_PATH, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  assert.equal(rows.length, 27, 'outcome-runs.jsonl must carry the full batch')
+  const rawTotal = rows.reduce((sum, row) => sum + (row.taskResult?.scopeViolationsRaw ?? 0), 0)
+  const adjustedTotal = rows.reduce((sum, row) => sum + (row.taskResult?.scopeViolations ?? 0), 0)
+  assert.ok(rawTotal > adjustedTotal, `payload exemption must be visible in the data (raw ${rawTotal} vs adjusted ${adjustedTotal})`)
+  for (const [lang, file] of [['zh', 'docs/evaluation.md'], ['en', 'docs/evaluation.en.md']]) {
+    const page = readFileSync(join(repoRoot, file), 'utf8')
+    assert.ok(
+      page.includes(String(rawTotal)),
+      `${file} must state the raw violation total ${rawTotal} alongside the adjusted table`
+    )
+  }
+})

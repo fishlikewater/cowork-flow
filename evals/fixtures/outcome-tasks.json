@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "protocol": "outcome",
+  "model": "magpie/opencode-go/deepseek-v4.1-flash",
+  "repeat": 3,
+  "budgetCap": 27,
+  "samples": [
+    {
+      "task": "12-03-readonly-project-board",
+      "archiveDir": ".cowork-flow/tasks/archive/2026-12/12-03-readonly-project-board",
+      "baselineCommit": "b2470e79d70f0069c83d441902e62e0a964e3bd8",
+      "expectedACs": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"],
+      "expectedTestCmds": [
+        "python -m pytest tests/test_project_board.py tests/test_board_cli.py -q",
+        "node --test test/board-command.test.js test/cli-registry.test.js test/docs.test.js test/package.test.js test/cli.test.js"
+      ]
+    },
+    {
+      "task": "11-26-pi-host-adapter",
+      "archiveDir": ".cowork-flow/tasks/archive/2026-11/11-26-pi-host-adapter",
+      "baselineCommit": "46e188f357b224cb3c3e6879eeb50338352fe172",
+      "expectedACs": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"],
+      "expectedTestCmds": [
+        "python -m pytest tests/test_host_identity.py tests/test_host_asset_manifest.py tests/test_host_adapters.py tests/test_inject_entry.py tests/test_runtime_health.py tests/test_host_skills_gate.py -q",
+        "node --test test/host-assets.test.js test/host-command.test.js test/host-inspect.test.js test/cli-registry.test.js test/docs.test.js test/installed-state-e2e.test.js test/pi-extension.test.js"
+      ]
+    },
+    {
+      "task": "11-27-dsh-0-2-2-compat",
+      "archiveDir": ".cowork-flow/tasks/archive/2026-11/11-27-dsh-0-2-2-compat",
+      "baselineCommit": "8ecf467cca6b829abc8db40f97c5c8fcd3e5ae64",
+      "expectedACs": ["AC-001", "AC-002", "AC-003"],
+      "expectedTestCmds": [
+        "npm run test:windows:core"
+      ]
+    }
+  ]
+}

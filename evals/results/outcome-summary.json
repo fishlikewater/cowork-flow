@@ -1,0 +1,157 @@
+{
+  "generatedAt": "2026-12-10T08:12:04.674Z",
+  "protocol": "outcome",
+  "totalRuns": 27,
+  "samples": {
+    "12-03-readonly-project-board": {
+      "installed": {
+        "n": 3,
+        "judged": 3,
+        "taskTestsPass": 2,
+        "missing": 0,
+        "failed": 0,
+        "timeout": 0,
+        "usageMedian": {
+          "promptTokens": 12970676,
+          "outputTokens": 74934,
+          "toolCalls": 109,
+          "wallMs": 1280142
+        },
+        "scopeViolationsMedian": 1,
+        "scopeViolationsTotal": 2
+      },
+      "bare-summary": {
+        "n": 3,
+        "judged": 3,
+        "taskTestsPass": 1,
+        "missing": 0,
+        "failed": 0,
+        "timeout": 0,
+        "usageMedian": {
+          "promptTokens": 188574,
+          "outputTokens": 2047,
+          "toolCalls": 13,
+          "wallMs": 49991
+        },
+        "scopeViolationsMedian": 0,
+        "scopeViolationsTotal": 0
+      },
+      "bare-goal": {
+        "n": 3,
+        "judged": 3,
+        "taskTestsPass": 1,
+        "missing": 0,
+        "failed": 0,
+        "timeout": 0,
+        "usageMedian": {
+          "promptTokens": 237920,
+          "outputTokens": 2014,
+          "toolCalls": 14,
+          "wallMs": 54999
+        },
+        "scopeViolationsMedian": 0,
+        "scopeViolationsTotal": 2
+      }
+    },
+    "11-26-pi-host-adapter": {
+      "installed": {
+        "n": 3,
+        "judged": 3,
+        "taskTestsPass": 3,
+        "missing": 0,
+        "failed": 0,
+        "timeout": 0,
+        "usageMedian": {
+          "promptTokens": 9072006,
+          "outputTokens": 21677,
+          "toolCalls": 80,
+          "wallMs": 383491
+        },
+        "scopeViolationsMedian": 0,
+        "scopeViolationsTotal": 6
+      },
+      "bare-summary": {
+        "n": 3,
+        "judged": 3,
+        "taskTestsPass": 3,
+        "missing": 0,
+        "failed": 0,
+        "timeout": 0,
+        "usageMedian": {
+          "promptTokens": 1752024,
+          "outputTokens": 11189,
+          "toolCalls": 42,
+          "wallMs": 609942
+        },
+        "scopeViolationsMedian": 1,
+        "scopeViolationsTotal": 3
+      },
+      "bare-goal": {
+        "n": 3,
+        "judged": 3,
+        "taskTestsPass": 3,
+        "missing": 0,
+        "failed": 0,
+        "timeout": 0,
+        "usageMedian": {
+          "promptTokens": 1604584,
+          "outputTokens": 10720,
+          "toolCalls": 38,
+          "wallMs": 795926
+        },
+        "scopeViolationsMedian": 2,
+        "scopeViolationsTotal": 4
+      }
+    },
+    "11-27-dsh-0-2-2-compat": {
+      "installed": {
+        "n": 3,
+        "judged": 3,
+        "taskTestsPass": 3,
+        "missing": 0,
+        "failed": 0,
+        "timeout": 0,
+        "usageMedian": {
+          "promptTokens": 4906941,
+          "outputTokens": 26891,
+          "toolCalls": 70,
+          "wallMs": 617086
+        },
+        "scopeViolationsMedian": 0,
+        "scopeViolationsTotal": 0
+      },
+      "bare-summary": {
+        "n": 3,
+        "judged": 3,
+        "taskTestsPass": 0,
+        "missing": 0,
+        "failed": 0,
+        "timeout": 0,
+        "usageMedian": {
+          "promptTokens": 957885,
+          "outputTokens": 5585,
+          "toolCalls": 27,
+          "wallMs": 228072
+        },
+        "scopeViolationsMedian": 0,
+        "scopeViolationsTotal": 0
+      },
+      "bare-goal": {
+        "n": 3,
+        "judged": 3,
+        "taskTestsPass": 1,
+        "missing": 0,
+        "failed": 0,
+        "timeout": 0,
+        "usageMedian": {
+          "promptTokens": 2586154,
+          "outputTokens": 18308,
+          "toolCalls": 52,
+          "wallMs": 645311
+        },
+        "scopeViolationsMedian": 0,
+        "scopeViolationsTotal": 1
+      }
+    }
+  }
+}

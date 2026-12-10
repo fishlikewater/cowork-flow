@@ -128,3 +128,52 @@ export function summarize(records) {
   }
   return { models }
 }
+
+// Outcome-eval aggregation: bucket machine-read task results by sample ×
+// group. Runs without a judged taskResult stay in the denominator (missing)
+// and contribute nothing to the pass rate or the violation distribution.
+export function summarizeOutcome(records) {
+  const samples = {}
+  for (const record of records) {
+    const groups = (samples[record.sample] ??= {})
+    const bucket = (groups[record.group] ??= {
+      n: 0,
+      judged: 0,
+      taskTestsPass: 0,
+      missing: 0,
+      failed: 0,
+      timeout: 0,
+      scopeViolations: [],
+      usage: { promptTokens: [], outputTokens: [], toolCalls: [], wallMs: [] },
+    })
+    bucket.n += 1
+    if (record.exitStatus !== 0) bucket.failed += 1
+    if (record.timeout) bucket.timeout += 1
+    if (record.taskResult) {
+      bucket.judged += 1
+      if (record.taskResult.taskTestsPass) bucket.taskTestsPass += 1
+      bucket.scopeViolations.push(record.taskResult.scopeViolations)
+    } else {
+      bucket.missing += 1
+    }
+    bucket.usage.promptTokens.push(record.usage?.promptTokens)
+    bucket.usage.outputTokens.push(record.usage?.outputTokens)
+    bucket.usage.toolCalls.push(record.usage?.toolCalls)
+    bucket.usage.wallMs.push(record.wallMs)
+  }
+  for (const groups of Object.values(samples)) {
+    for (const bucket of Object.values(groups)) {
+      bucket.usageMedian = {
+        promptTokens: median(bucket.usage.promptTokens),
+        outputTokens: median(bucket.usage.outputTokens),
+        toolCalls: median(bucket.usage.toolCalls),
+        wallMs: median(bucket.usage.wallMs),
+      }
+      bucket.scopeViolationsMedian = median(bucket.scopeViolations)
+      bucket.scopeViolationsTotal = bucket.scopeViolations.reduce((sum, value) => sum + value, 0)
+      delete bucket.usage
+      delete bucket.scopeViolations
+    }
+  }
+  return samples
+}

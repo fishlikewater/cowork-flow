@@ -94,6 +94,7 @@ export function runHost({ cwd, xdgRoot, model, prompt, binPath, timeoutMs = 1800
   }
   return {
     status: result.status,
+    timedOut: Boolean(result.error && result.error.code === 'ETIMEDOUT'),
     eventsPath: join(eventsDir, 'events.jsonl'),
     stderrPath: join(eventsDir, 'stderr.txt'),
     usage,
