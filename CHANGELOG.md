@@ -6,6 +6,12 @@
 
 - 暂无。
 
+## [2.10.1] - 2026-12-28
+
+### Fixed
+
+- **清洁检出与 Windows 行尾下的测试稳定性**：`loadOutcomeManifest()` 的清单 schema 校验拆分为 `readOutcomeManifest()`；缺少本地归档任务的干净检出继续运行清单结构测试，并把依赖实验机归档的用例显式跳过，不再让 `test:fast` 因 gitignored 归档目录缺失而失败，同时保留 `loadOutcomeManifest()` 的严格归档校验与样本构建守卫。`.gitattributes` 为 `*.html` / `*.css` 声明 `text eol=lf`，Windows 检出不再把站点页面与样式写成 CRLF；`test/eol.test.js` 新增 Git 属性回归测试。
+
 ## [2.10.0] - 2026-12-28
 
 ### Added
@@ -627,7 +633,8 @@
 
 此版本未保留本地条目正文，详情见 [GitHub Release](https://github.com/fishlikewater/cowork-flow/releases/tag/v0.0.47)。
 
-[Unreleased]: https://github.com/fishlikewater/cowork-flow/compare/v2.10.0...HEAD
+[Unreleased]: https://github.com/fishlikewater/cowork-flow/compare/v2.10.1...HEAD
+[2.10.1]: https://github.com/fishlikewater/cowork-flow/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.3...v2.10.0
 [2.9.3]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.2...v2.9.3
 [2.9.2]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.1...v2.9.2

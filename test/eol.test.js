@@ -41,3 +41,22 @@ test('tracked files declared eol=lf are checked out with LF', (t) => {
     + 're-materialize them from the index.'
   );
 });
+
+test('site HTML and CSS declare LF checkout attributes', (t) => {
+  const paths = ['site/index.html', 'site/en/index.html', 'site/404.html', 'site/assets/site.css'];
+  let output;
+  try {
+    output = execFileSync('git', ['check-attr', 'eol', '--', ...paths], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    });
+  } catch {
+    t.skip('git not available');
+    return;
+  }
+  assert.deepEqual(
+    output.trim().split(/\r?\n/),
+    paths.map((file) => `${file}: eol: lf`),
+    'site HTML/CSS must be declared LF so Windows checkouts keep the contract tests LF-based'
+  );
+});

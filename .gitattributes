@@ -20,6 +20,11 @@ template/.cowork-flow/run text eol=lf
 *.js text eol=lf
 *.mjs text eol=lf
 
+# Static site pages and styles — always LF; Windows checkouts must match the
+# site contract tests and deployed asset bytes.
+*.html text eol=lf
+*.css text eol=lf
+
 # TypeScript — the Pi extension source is copied byte-for-byte by `cwf host add pi`
 *.ts text eol=lf
 

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
 import {
-  buildOutcomeSample, defaultOutcomeRoot, loadOutcomeManifest, removeOutcomeSample,
+  buildOutcomeSample, defaultOutcomeRoot, loadOutcomeManifest, readOutcomeManifest, removeOutcomeSample,
 } from '../evals/build-outcome-samples.js'
 import { assertBaselineRed, runOutcomeExperiment } from '../evals/run-experiment.js'
 
@@ -29,14 +29,31 @@ const canRunLocally = () => {
   return probe.status === 0
 }
 
-test('outcome manifest stays machine-readable and points at real archives', () => {
-  const manifest = loadOutcomeManifest()
+const outcomeArchiveSkip = () => {
+  const manifest = readOutcomeManifest()
+  const missing = manifest.samples.filter((sample) => (
+    !existsSync(join(REPO_ROOT, sample.archiveDir, 'task.json'))
+    || !existsSync(join(REPO_ROOT, sample.archiveDir, 'decision-anchor.md'))
+  ))
+  return missing.length === 0
+    ? false
+    : `archived task fixtures are not available on this checkout (${missing.map((sample) => sample.task).join(', ')})`
+}
+
+test('outcome manifest stays machine-readable', () => {
+  const manifest = readOutcomeManifest()
   assert.equal(manifest.budgetCap, 27)
   assert.equal(manifest.samples.length, 3)
   for (const sample of manifest.samples) {
     assert.ok(sample.task && sample.archiveDir && sample.baselineCommit)
     assert.ok(sample.expectedACs.length >= 3, `${sample.task} needs its AC list`)
     assert.ok(sample.expectedTestCmds.length >= 1, `${sample.task} needs expected test commands`)
+  }
+})
+
+test('outcome manifest points at real archives', { skip: outcomeArchiveSkip() }, () => {
+  const manifest = loadOutcomeManifest()
+  for (const sample of manifest.samples) {
     assert.ok(
       existsSync(join(REPO_ROOT, sample.archiveDir, 'decision-anchor.md')),
       `${sample.task} archive dir must exist`
@@ -44,7 +61,9 @@ test('outcome manifest stays machine-readable and points at real archives', () =
   }
 })
 
-test('builder materializes an in-progress sample tree without touching the main checkout', { skip: canRunLocally() ? false : 'git not available' }, (t) => {
+test('builder materializes an in-progress sample tree without touching the main checkout', {
+  skip: canRunLocally() ? outcomeArchiveSkip() : 'git not available',
+}, (t) => {
   const manifest = loadOutcomeManifest()
   const sample = manifest.samples.find((s) => s.task === '11-27-dsh-0-2-2-compat')
   const outRoot = join(defaultOutcomeRoot(), `test-${process.pid}`)

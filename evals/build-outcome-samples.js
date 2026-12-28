@@ -29,13 +29,20 @@ import { fileURLToPath } from 'node:url'
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const RUN_TIMEOUT_MS = 600000
 
-export function loadOutcomeManifest() {
+export function readOutcomeManifest() {
   const path = join(REPO_ROOT, 'evals', 'fixtures', 'outcome-tasks.json')
   const manifest = JSON.parse(readFileSync(path, 'utf8'))
   for (const sample of manifest.samples) {
     for (const field of ['task', 'archiveDir', 'baselineCommit', 'expectedACs', 'expectedTestCmds']) {
       if (sample[field] === undefined) throw new Error(`outcome-tasks.json: sample ${sample.task} lacks ${field}`)
     }
+  }
+  return manifest
+}
+
+export function loadOutcomeManifest() {
+  const manifest = readOutcomeManifest()
+  for (const sample of manifest.samples) {
     if (!existsSync(join(REPO_ROOT, sample.archiveDir, 'task.json'))) {
       throw new Error(`outcome-tasks.json: archive dir not found for ${sample.task}: ${sample.archiveDir}`)
     }
