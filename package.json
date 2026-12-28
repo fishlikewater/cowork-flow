@@ -1,6 +1,6 @@
 {
   "name": "cowork-flow",
-  "version": "2.9.3",
+  "version": "2.10.0",
   "description": "CLI for installing and maintaining cowork-flow collaboration templates.",
   "keywords": [
     "ai-agent",
