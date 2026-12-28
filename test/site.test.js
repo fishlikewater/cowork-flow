@@ -209,6 +209,25 @@ test('site references stay local, allowed, and internally consistent', async () 
   assert.ok(notFound.includes('href="/cowork-flow/en/"'));
 });
 
+test('documentation links keep each page in its own language', async () => {
+  const docsPrefix = 'https://github.com/fishlikewater/cowork-flow/blob/main/docs/';
+  const docsLinks = async (page) => tags(await readSite(page), 'a')
+    .map((element) => element.attrs.href ?? '')
+    .filter((reference) => reference.startsWith(docsPrefix))
+    .sort();
+
+  assert.deepEqual(await docsLinks('index.html'), [
+    `${docsPrefix}architecture.md`,
+    `${docsPrefix}hosts.md`,
+    `${docsPrefix}index.md`
+  ]);
+  assert.deepEqual(await docsLinks('en/index.html'), [
+    `${docsPrefix}architecture.en.md`,
+    `${docsPrefix}hosts.en.md`,
+    `${docsPrefix}index.en.md`
+  ]);
+});
+
 test('Chinese and English pages share structure, route tabs, commands, and hosts', async () => {
   const zh = await readSite('index.html');
   const en = await readSite('en/index.html');

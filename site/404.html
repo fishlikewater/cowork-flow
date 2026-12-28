@@ -4,47 +4,66 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>404 — cowork-flow</title>
+  <title>404 — 此页未签发 · cowork-flow</title>
   <link rel="icon" href="/cowork-flow/assets/mark.svg" type="image/svg+xml">
+  <script>
+    try {
+      const saved = localStorage.getItem('cwf-theme');
+      if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+    } catch (_) {
+      // Theme storage is optional; CSS still follows prefers-color-scheme.
+    }
+  </script>
   <link rel="stylesheet" href="/cowork-flow/assets/site.css">
-  <style>
-    .not-found {
-      width: min(100% - 2.5rem, 42rem);
-      margin-inline: auto;
-      padding-block: clamp(5rem, 14vw, 10rem);
-    }
-    .not-found h1 {
-      margin: 0;
-      font-family: var(--font-display);
-      font-size: clamp(3.2rem, 12vw, 6.5rem);
-      letter-spacing: -0.04em;
-      line-height: 0.9;
-    }
-    .not-found p {
-      max-width: 46ch;
-      margin: 1.4rem 0 0;
-      color: var(--muted);
-      font-size: 1.05rem;
-      line-height: 1.75;
-    }
-    .not-found nav {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.8rem 1.4rem;
-      margin-top: 2rem;
-      font-weight: 650;
-    }
-  </style>
 </head>
-<body>
-  <main class="not-found" id="main">
-    <h1>404</h1>
-    <p>这条任务路线不存在。回到项目主页，重新选择下一步。</p>
-    <p lang="en">This route does not exist. Head back to the home page and pick the next step.</p>
-    <nav aria-label="返回入口">
-      <a href="/cowork-flow/">中文主页</a>
-      <a href="/cowork-flow/en/" lang="en">English home</a>
-    </nav>
+<body class="error-page">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="error-top">
+    <div class="shell error-top-inner">
+      <a class="brand" href="/cowork-flow/" aria-label="cowork-flow 首页">
+        <img src="/cowork-flow/assets/mark.svg" alt="" width="24" height="24">
+        <span class="brand-word">cowork<span class="brand-slash">/</span>flow</span>
+      </a>
+      <span class="brand-meta" aria-hidden="true">CWF–001 / SHEET 404 / VOID</span>
+      <nav class="error-nav" aria-label="语言">
+        <a href="/cowork-flow/">中文</a>
+        <a href="/cowork-flow/en/" lang="en">EN</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="error-main" id="main" tabindex="-1">
+    <div class="shell not-found">
+      <div class="error-sheet">
+        <div class="error-register" aria-hidden="true">
+          <span>SHEET STATUS / 未签发</span>
+          <span>FIELD ISSUE: 404</span>
+        </div>
+        <div class="error-body">
+          <p class="error-code" aria-hidden="true">404</p>
+          <div class="error-copy">
+            <h1>这张图纸不存在。</h1>
+            <p>链接可能已经改版，或者这份图纸从未签发。回到项目图纸集，从当前事实继续。</p>
+            <p lang="en">This sheet was not issued. Return to the project set and continue from current facts.</p>
+            <nav class="error-actions" aria-label="返回入口">
+              <a class="button button-primary" href="/cowork-flow/">中文主页</a>
+              <a class="button button-quiet" href="/cowork-flow/en/" lang="en">English home</a>
+            </nav>
+            <div class="error-stamp" aria-hidden="true">
+              <span>NOT ISSUED</span>
+              <strong>VOID</strong>
+              <small>no current revision</small>
+            </div>
+          </div>
+        </div>
+        <div class="error-foot" aria-hidden="true">
+          <span>CWF–001 / 404</span>
+          <span>NO ISSUED SHEET</span>
+          <span>CHECK THE ROUTE</span>
+        </div>
+      </div>
+    </div>
   </main>
 </body>
 </html>

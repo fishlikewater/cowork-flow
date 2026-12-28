@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>cowork-flow — 让任务有迹可循的 AI 协作流程</title>
-  <meta name="description" content="cowork-flow 把目标、计划、改动范围与复核凭据留在项目里。换会话、换宿主或换协作者，下一次开始都从同一份事实出发。">
+  <title>cowork-flow — 把任务事实留在项目里的 AI 协作流程</title>
+  <meta name="description" content="cowork-flow 把目标、计划、改动范围、验收证据与复核回执留在仓库里。换会话、换宿主、换协作者，下一次从同一份事实开工。">
   <link rel="canonical" href="https://fishlikewater.github.io/cowork-flow/">
   <link rel="alternate" hreflang="zh-CN" href="https://fishlikewater.github.io/cowork-flow/">
   <link rel="alternate" hreflang="en" href="https://fishlikewater.github.io/cowork-flow/en/">
   <link rel="alternate" hreflang="x-default" href="https://fishlikewater.github.io/cowork-flow/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
-  <meta property="og:title" content="cowork-flow — 让任务有迹可循的 AI 协作流程">
-  <meta property="og:description" content="把目标、计划、改动范围与复核凭据留在项目里。">
+  <meta property="og:title" content="cowork-flow — 把任务事实留在项目里">
+  <meta property="og:description" content="换会话、换宿主、换协作者，下一次从当前事实开工。">
   <meta property="og:url" content="https://fishlikewater.github.io/cowork-flow/">
   <meta property="og:image" content="https://fishlikewater.github.io/cowork-flow/assets/og-card.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#0f1d18">
+  <meta name="theme-color" content="#eef0eb">
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <script>
     document.documentElement.classList.add('has-js');
@@ -33,16 +33,17 @@
   <a class="skip-link" href="#main">跳到主要内容</a>
 
   <header class="site-header" data-site-header>
-    <div class="shell header-inner">
+    <div class="shell masthead">
       <a class="brand" href="./" aria-label="cowork-flow 首页">
-        <img src="assets/mark.svg" alt="" width="26" height="26">
-        <span>cowork<span class="brand-slash">/</span>flow</span>
+        <img src="assets/mark.svg" alt="" width="24" height="24">
+        <span class="brand-word">cowork<span class="brand-slash">/</span>flow</span>
       </a>
+      <span class="brand-meta" aria-hidden="true">CWF–001 / REV 2.10.1</span>
 
       <nav class="primary-nav" id="primary-nav" aria-label="主导航">
         <a href="#why">为什么</a>
-        <a href="#workflow">任务路线</a>
-        <a href="#facts">项目事实</a>
+        <a href="#workflow">任务图纸</a>
+        <a href="#facts">项目记录</a>
         <a href="#hosts">宿主</a>
         <a href="#start">开始</a>
       </nav>
@@ -50,13 +51,13 @@
       <div class="header-tools">
         <a class="lang-switch" href="en/" hreflang="en" lang="en" aria-label="Switch to English">EN</a>
         <button class="icon-button" type="button" data-theme-toggle aria-label="切换浅色或深色主题" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <circle cx="12" cy="12" r="8.5"></circle>
-            <path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor" stroke="none"></path>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4.1"></circle>
+            <path d="M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.5 5.5 7 7M17 17l1.5 1.5M18.5 5.5 17 7M7 17l-1.5 1.5"></path>
           </svg>
         </button>
-        <button class="menu-toggle" type="button" data-nav-toggle aria-controls="primary-nav" aria-expanded="false" aria-label="打开导航">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <button class="menu-toggle icon-button" type="button" data-nav-toggle aria-controls="primary-nav" aria-expanded="false" aria-label="打开导航">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
             <path d="M4 7h16M4 12h16M4 17h16"></path>
           </svg>
         </button>
@@ -66,18 +67,25 @@
 
   <main id="main" tabindex="-1">
     <section class="hero" aria-labelledby="hero-title">
-      <div class="shell hero-grid">
-        <div class="hero-copy">
-          <h1 id="hero-title">让任务<br><span class="hero-em">有迹可循</span>，<br>让协作<br>放手发生。</h1>
-          <p class="hero-summary">cowork-flow 把目标、计划、改动范围与复核凭据留在项目里。无论换会话、换宿主还是换协作者，下一次开始都从同一份事实出发。</p>
+      <div class="shell hero-sheet">
+        <div class="hero-main">
+          <h1 id="hero-title">会话会结束。<br><mark>项目记录不会。</mark></h1>
+          <p class="hero-lede">cowork-flow 把目标、计划、改动范围、验收证据与复核回执写进仓库。换会话、换宿主或换协作者，下一次都从当前事实继续。</p>
+          <div class="hero-install">
+            <span class="field-label">安装 CLI / NODE 20+ · PYTHON 3.10+</span>
+            <div class="command-band">
+              <pre><code id="cmd-install">npm install -g cowork-flow</code></pre>
+              <button class="copy-button" type="button" data-copy-target="cmd-install" data-copied-label="已复制" data-copy-error-label="复制失败，请手动选择">复制</button>
+            </div>
+          </div>
           <div class="hero-actions">
             <a class="button button-primary" href="#start">
-              安装并开始
+              三步开始使用
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M4 10h12M11 5l5 5-5 5"></path>
               </svg>
             </a>
-            <a class="text-link" href="#workflow">沿着任务路线走一遍</a>
+            <a class="button button-quiet" href="#workflow">看任务如何留痕</a>
           </div>
           <ul class="hero-notes" aria-label="运行前提与许可证">
             <li><code>Node.js 20+</code></li>
@@ -86,110 +94,167 @@
           </ul>
         </div>
 
-        <div class="hero-art" aria-label="从一句需求到可追踪的任务事实">
-          <svg class="route-canvas" viewBox="0 0 520 560" aria-hidden="true">
-            <defs>
-              <pattern id="hero-dots" width="26" height="26" patternUnits="userSpaceOnUse">
-                <circle cx="2" cy="2" r="1.15" fill="currentColor"></circle>
-              </pattern>
-            </defs>
-            <rect class="route-grid" width="520" height="560"></rect>
-            <path class="route-ghost" d="M12 526 H202 V382 H356 V216 H508"></path>
-            <path class="route-path" pathLength="1" d="M34 490 H172 V346 H326 V180 H492"></path>
-            <circle class="route-node" cx="34" cy="490" r="10"></circle>
-            <circle class="route-node" cx="172" cy="490" r="10"></circle>
-            <circle class="route-node" cx="172" cy="346" r="10"></circle>
-            <circle class="route-node" cx="326" cy="346" r="10"></circle>
-            <circle class="route-node" cx="326" cy="180" r="10"></circle>
-            <circle class="route-node" cx="492" cy="180" r="10"></circle>
-          </svg>
-
-          <div class="prompt-card">
-            <div class="prompt-bar">
-              <span>当前会话</span>
-              <span>cowork-flow</span>
-            </div>
-            <p class="prompt-label">你只需要说出目标</p>
-            <blockquote>“请用 cowork-flow 完成订单列表按状态筛选。先把目标、计划和改动范围写清楚，确认后再改代码。”</blockquote>
-            <p class="prompt-response">
-              <span class="status-dot" aria-hidden="true"></span>
-              <span>任务锚点与下一步已写入项目，换一个会话也能继续。</span>
-            </p>
+        <aside class="hero-detail" aria-label="任务记录示意">
+          <div class="detail-head">
+            <span>DETAIL A / 任务记录</span>
+            <span>SPECIMEN</span>
           </div>
+          <ol class="detail-stack">
+            <li class="detail-row">
+              <span class="detail-index">A1</span>
+              <div class="detail-body">
+                <span class="detail-label">目标 / GOAL</span>
+                <code>decision-anchor.md</code>
+                <p>验收标准 AC-001…</p>
+              </div>
+              <span class="detail-mark">FILED</span>
+            </li>
+            <li class="detail-row">
+              <span class="detail-index">A2</span>
+              <div class="detail-body">
+                <span class="detail-label">计划 / PLAN</span>
+                <code>plan.md</code>
+                <p>依赖、边界与验证</p>
+              </div>
+              <span class="detail-mark">FILED</span>
+            </li>
+            <li class="detail-row">
+              <span class="detail-index">A3</span>
+              <div class="detail-body">
+                <span class="detail-label">范围 / SCOPE</span>
+                <code>implement.jsonl</code>
+                <p>允许修改的文件</p>
+              </div>
+              <span class="detail-mark">FILED</span>
+            </li>
+            <li class="detail-row">
+              <span class="detail-index">A4</span>
+              <div class="detail-body">
+                <span class="detail-label">证据 / EVIDENCE</span>
+                <code>evidence.jsonl</code>
+                <p>命令结果与文件引用</p>
+              </div>
+              <span class="detail-mark">FILED</span>
+            </li>
+            <li class="detail-row">
+              <span class="detail-index">A5</span>
+              <div class="detail-body">
+                <span class="detail-label">复核 / REVIEW</span>
+                <code>review.jsonl</code>
+                <p>唯一 checker 的绑定回执</p>
+              </div>
+              <span class="detail-mark detail-mark--accent">PASS</span>
+            </li>
+          </ol>
+          <div class="detail-proof" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="detail-foot">
+            <p>回执与变更指纹绑定；改动后旧回执自动失效。</p>
+          </div>
+          <div class="hero-stamp" aria-hidden="true">
+            <span>REVIEWED</span>
+            <strong>PASS</strong>
+            <small>rr-… · bound</small>
+          </div>
+        </aside>
+      </div>
+
+      <div class="titleblock">
+        <div class="shell titleblock-grid">
+          <div><span>PROJECT</span><strong>cowork-flow</strong></div>
+          <div><span>SHEET</span><strong>01 / 06</strong></div>
+          <div><span>REVISION</span><strong>2.10.1</strong></div>
+          <div><span>ISSUE</span><strong>PROJECT-NATIVE FACTS</strong></div>
         </div>
       </div>
     </section>
 
-    <section class="section" id="why" aria-labelledby="why-title">
-      <div class="shell why-grid">
-        <div>
-          <h2 id="why-title">聊天会结束，<br>项目事实不会。</h2>
-        </div>
-        <div class="why-copy">
-          <p>AI 不缺写代码的能力。真正容易丢失的，是这件事做到哪了、哪些文件能动、凭什么算做完。</p>
-          <p>cowork-flow 不换掉你的编辑器、宿主或技术栈，只在项目里加一层可读、可写、可核对的协作约定。每次开始之前，助手先从项目读取当前状态，而不是从聊天记忆里猜测。</p>
-          <div class="compare" aria-label="聊天记录与项目事实的差别">
-            <div class="compare-row">
-              <strong>聊天记录</strong>
-              <p>会话结束后就散了。新窗口、新宿主、新协作者，只能重新拼回上下文。</p>
-            </div>
-            <div class="compare-row">
-              <strong>聊天记录</strong>
-              <p>一句“顺手改一下”就可能越过范围，等提交时才发现动了不该动的文件。</p>
-            </div>
-            <div class="compare-row is-project">
-              <strong>项目事实</strong>
-              <p>目标、决定、计划和下一步都在仓库里，任何一个会话都能从同一处继续。</p>
-            </div>
-            <div class="compare-row is-project">
-              <strong>项目事实</strong>
-              <p>改动范围被声明，验收有证据，复核回执绑定到当前变更指纹。</p>
+    <section class="section why" id="why" aria-labelledby="why-title">
+      <div class="shell">
+        <div class="why-grid">
+          <div class="why-lead">
+            <h2 id="why-title">把“做到哪了”<br>从聊天里拿出来。</h2>
+            <p class="why-note">一份能被任何会话读取、执行和核对的记录，比更长的上下文更可靠。</p>
+          </div>
+          <div class="why-copy">
+            <p>AI 不缺写代码的能力。真正容易丢失的，是这件事做到哪了、哪些文件能动、凭什么算做完。</p>
+            <p>cowork-flow 不替换你的编辑器、宿主或技术栈，只在项目里维护一层可读、可写、可核对的协作事实。每次开工前，助手先读取当前状态，而不是从聊天记忆里猜。</p>
+            <div class="table-scroll">
+              <table class="record-table">
+                <caption class="sr-only">聊天记录与项目记录的差别</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">记录在哪里</th>
+                    <th scope="col">只留在聊天里</th>
+                    <th scope="col">写进项目后</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">上下文 / CONTEXT</th>
+                    <td><span class="mark-x" aria-hidden="true"></span>新窗口要重新拼回来</td>
+                    <td><span class="mark-dot" aria-hidden="true"></span>任务锚点、计划与状态都在仓库</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">范围 / SCOPE</th>
+                    <td><span class="mark-x" aria-hidden="true"></span>“顺手改一下”越过边界</td>
+                    <td><span class="mark-dot" aria-hidden="true"></span>计划绑定文件范围，越界可见</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">依据 / PROOF</th>
+                    <td><span class="mark-x" aria-hidden="true"></span>印象里已经检查过</td>
+                    <td><span class="mark-dot" aria-hidden="true"></span>证据逐项登记，回执绑定当前指纹</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
+        <div class="section-foot" aria-hidden="true"><span>CWF–001 / SHEET 02</span><span>WHY</span><span>REV 2.10.1</span></div>
       </div>
     </section>
 
     <section class="section workflow" id="workflow" aria-labelledby="workflow-title">
       <div class="shell">
         <div class="section-head">
-          <h2 id="workflow-title">一条路线，<br>从目标走到凭据。</h2>
-          <p class="section-intro">流程不是多一层审批，而是把每一步变成项目里可验证的事实。下面五站，就是一次任务真正留下的东西。</p>
+          <h2 id="workflow-title">一次任务，<br>留下五张图纸。</h2>
+          <p class="section-intro">流程不是多一层审批，而是把每一步变成项目里可验证的事实。下面五站，就是一次任务真正留下的记录。</p>
         </div>
 
         <div class="route-shell" data-route-shell>
           <div class="route-tabs" role="tablist" aria-label="任务路线阶段">
             <button class="route-tab" type="button" role="tab" id="route-tab-1" aria-controls="route-panel-1" aria-selected="true" tabindex="0">
               <span class="route-tab-index">01</span>
-              <span>
+              <span class="route-tab-text">
                 <span class="route-tab-label">目标</span>
                 <span class="route-tab-file">decision-anchor.md</span>
               </span>
             </button>
             <button class="route-tab" type="button" role="tab" id="route-tab-2" aria-controls="route-panel-2" aria-selected="false" tabindex="-1">
               <span class="route-tab-index">02</span>
-              <span>
+              <span class="route-tab-text">
                 <span class="route-tab-label">计划</span>
                 <span class="route-tab-file">plan.md</span>
               </span>
             </button>
             <button class="route-tab" type="button" role="tab" id="route-tab-3" aria-controls="route-panel-3" aria-selected="false" tabindex="-1">
               <span class="route-tab-index">03</span>
-              <span>
+              <span class="route-tab-text">
                 <span class="route-tab-label">范围</span>
                 <span class="route-tab-file">implement.jsonl</span>
               </span>
             </button>
             <button class="route-tab" type="button" role="tab" id="route-tab-4" aria-controls="route-panel-4" aria-selected="false" tabindex="-1">
               <span class="route-tab-index">04</span>
-              <span>
+              <span class="route-tab-text">
                 <span class="route-tab-label">实施</span>
                 <span class="route-tab-file">owned paths</span>
               </span>
             </button>
             <button class="route-tab" type="button" role="tab" id="route-tab-5" aria-controls="route-panel-5" aria-selected="false" tabindex="-1">
               <span class="route-tab-index">05</span>
-              <span>
+              <span class="route-tab-text">
                 <span class="route-tab-label">复核</span>
                 <span class="route-tab-file">review.jsonl</span>
               </span>
@@ -200,11 +265,11 @@
             <article class="route-panel" id="route-panel-1" role="tabpanel" aria-labelledby="route-tab-1" tabindex="0">
               <div class="route-panel-copy">
                 <h3>先把“做完”写清楚。</h3>
-                <p>开工前确定目标与可验证的验收标准。后续实现、证据与复核都围绕这份锚点，而不是聊天里的最新一句。</p>
+                <p>开工前写清目标与可验证的验收标准。后续实现、证据与复核都围绕这份锚点，而不是聊天里的最新一句。</p>
               </div>
               <div class="artifact">
                 <div class="artifact-head">
-                  <span>锚点结构示意</span>
+                  <span>记录示意 / SPECIMEN</span>
                   <span class="artifact-path">.cowork-flow/tasks/…/decision-anchor.md</span>
                 </div>
                 <pre><code><span class="tok-dim">## 目标</span>
@@ -213,6 +278,7 @@
 <span class="tok-dim">## 验收标准</span>
 - <span class="tok-accent">AC-001</span>: 选择状态后只显示对应订单
 - <span class="tok-accent">AC-002</span>: 筛选条件写入查询参数</code></pre>
+                <p class="artifact-note">验收标准是后续实现与复核的锚点。</p>
               </div>
             </article>
 
@@ -223,7 +289,7 @@
               </div>
               <div class="artifact">
                 <div class="artifact-head">
-                  <span>计划结构示意</span>
+                  <span>计划示意 / SPECIMEN</span>
                   <span class="artifact-path">.cowork-flow/plans/…md</span>
                 </div>
                 <pre><code><span class="tok-key">### 任务 1</span>：筛选状态与查询参数
@@ -234,21 +300,23 @@
 - 结论：派发实现
 - 切片：<span class="tok-accent">state-param</span> / <span class="tok-accent">list-filter</span>
 - 验证：独立切片，不共享写入路径</code></pre>
+                <p class="artifact-note">独立切片可以并行；共享最终验证不是依赖。</p>
               </div>
             </article>
 
             <article class="route-panel" id="route-panel-3" role="tabpanel" aria-labelledby="route-tab-3" tabindex="0">
               <div class="route-panel-copy">
                 <h3>让改动有边界。</h3>
-                <p>允许修改的文件、继承基线与计划绑定在一起。范围之外的变化会在门禁和工作流里露出来，而不是等到提交时才发现。</p>
+                <p>允许修改的文件、继承基线与计划绑定在一起。范围之外的变化会在工作流和门禁里露出来，而不是等到提交时才发现。</p>
               </div>
               <div class="artifact">
                 <div class="artifact-head">
-                  <span>范围结构示意</span>
+                  <span>范围示意 / SPECIMEN</span>
                   <span class="artifact-path">.cowork-flow/tasks/…/implement.jsonl</span>
                 </div>
                 <pre><code>{<span class="tok-key">"type"</span>:<span class="tok-value">"file"</span>,<span class="tok-key">"file"</span>:<span class="tok-value">"src/orders/filter.js"</span>,<span class="tok-key">"reason"</span>:<span class="tok-value">"筛选状态计算"</span>}
 {<span class="tok-key">"type"</span>:<span class="tok-value">"planned-file"</span>,<span class="tok-key">"file"</span>:<span class="tok-value">"tests/orders-filter.test.js"</span>,<span class="tok-key">"reason"</span>:<span class="tok-value">"覆盖查询参数"</span>}</code></pre>
+                <p class="artifact-note">改什么、为什么改，都先写进范围索引。</p>
               </div>
             </article>
 
@@ -259,7 +327,7 @@
               </div>
               <div class="artifact">
                 <div class="artifact-head">
-                  <span>切片结构示意</span>
+                  <span>切片示意 / SPECIMEN</span>
                   <span class="artifact-path">.cowork-flow/.runtime/subagents/…json</span>
                 </div>
                 <pre><code><span class="tok-key">role</span>: cowork-implement
@@ -268,6 +336,7 @@
   - <span class="tok-value">src/orders/filter.js</span>
   - <span class="tok-value">tests/orders-filter.test.js</span>
 <span class="tok-key">status</span>: <span class="tok-accent">in_progress</span></code></pre>
+                <p class="artifact-note">每个切片都有唯一写集，完成后统一收敛。</p>
               </div>
             </article>
 
@@ -278,7 +347,7 @@
               </div>
               <div class="artifact">
                 <div class="artifact-head">
-                  <span>回执结构示意</span>
+                  <span>回执示意 / SPECIMEN</span>
                   <span class="artifact-path">.cowork-flow/tasks/…/review.jsonl</span>
                 </div>
                 <pre><code>{<span class="tok-key">"id"</span>:<span class="tok-value">"rr-…"</span>,<span class="tok-key">"result"</span>:<span class="tok-value">"pass"</span>,<span class="tok-key">"findings"</span>:[],<span class="tok-key">"changedFingerprint"</span>:<span class="tok-value">"…"</span>,<span class="tok-key">"contextId"</span>:<span class="tok-value">"rtx_…"</span>}</code></pre>
@@ -287,18 +356,22 @@
             </article>
           </div>
         </div>
+        <div class="section-foot" aria-hidden="true"><span>CWF–001 / SHEET 03</span><span>WORKFLOW</span><span>REV 2.10.1</span></div>
       </div>
     </section>
 
-    <section class="section" id="facts" aria-labelledby="facts-title">
+    <section class="section facts" id="facts" aria-labelledby="facts-title">
       <div class="shell">
-        <h2 id="facts-title">留给下一个会话的，是事实。</h2>
-        <p class="section-intro">不把进度困在聊天记录里，也不让“我以为是这样的”成为下一步的起点。</p>
+        <div class="section-head">
+          <h2 id="facts-title">留给下一个会话的，<br>是能核对的事实。</h2>
+          <p class="section-intro">不把进度困在聊天记录里，也不让“我以为是这样的”成为下一步的起点。</p>
+        </div>
+
         <div class="facts-grid">
           <div class="file-panel">
             <div class="file-panel-bar">
               <span>项目内的事实结构</span>
-              <span class="status-pill">跨会话可读</span>
+              <span>跨会话可读</span>
             </div>
             <pre class="file-tree"><span class="tree-root">.cowork-flow/</span>
 ├── <span class="tree-folder">tasks/</span>
@@ -313,23 +386,24 @@
 │   └── contracts/ · runtime/ · schemas/
 └── <span class="tree-file">run</span> <span class="tree-note"># 项目内入口</span></pre>
           </div>
+
           <div class="facts-copy">
             <div class="fact-row">
-              <span class="fact-marker" aria-hidden="true">1</span>
+              <span class="fact-marker" aria-hidden="true">A</span>
               <div>
                 <h3>目标不会随上下文漂移</h3>
                 <p>每一次任务路由都先读当前任务，再把下一步交回给助手。新会话不是从“刚才说到哪”开始。</p>
               </div>
             </div>
             <div class="fact-row">
-              <span class="fact-marker" aria-hidden="true">2</span>
+              <span class="fact-marker" aria-hidden="true">B</span>
               <div>
                 <h3>改动范围可以被检查</h3>
                 <p>计划绑定、文件白名单与分支租约让真实改动与承诺范围保持一致，也保护已有配置和项目自有规则。</p>
               </div>
             </div>
             <div class="fact-row">
-              <span class="fact-marker" aria-hidden="true">3</span>
+              <span class="fact-marker" aria-hidden="true">C</span>
               <div>
                 <h3>复核结论绑定到实际差异</h3>
                 <p>验收证据逐项登记，独立复核记录指纹。变更之后旧回执失效，让“检查过了”始终指代当前版本。</p>
@@ -337,43 +411,59 @@
             </div>
           </div>
         </div>
+
         <div class="receipt" aria-label="复核回执字段示意">
-          <p class="receipt-label">复核回执 · 字段示意</p>
-          <div class="receipt-item">
-            <span>result</span>
-            <strong>pass</strong>
+          <div class="receipt-head">
+            <span>复核回执 · 字段示意</span>
+            <span>REVIEW RECEIPT / SPECIMEN</span>
           </div>
-          <div class="receipt-item">
-            <span>findings</span>
-            <code>[]</code>
-          </div>
-          <div class="receipt-item">
-            <span>changedFingerprint</span>
-            <code>…当前变更集摘要…</code>
-          </div>
-          <div class="receipt-item">
-            <span>contextId</span>
-            <code>rtx_… 唯一绑定上下文…</code>
-          </div>
-          <div class="receipt-item">
-            <span>agentType</span>
-            <code>cowork-check</code>
-          </div>
-          <div class="receipt-item">
-            <span>bindingEvidence</span>
-            <code>declared</code>
+          <dl class="receipt-grid">
+            <div class="receipt-item">
+              <dt>result</dt>
+              <dd><strong>pass</strong></dd>
+            </div>
+            <div class="receipt-item">
+              <dt>findings</dt>
+              <dd>[]</dd>
+            </div>
+            <div class="receipt-item">
+              <dt>changedFingerprint</dt>
+              <dd>…当前变更集摘要…</dd>
+            </div>
+            <div class="receipt-item">
+              <dt>contextId</dt>
+              <dd>rtx_… 唯一绑定上下文…</dd>
+            </div>
+            <div class="receipt-item">
+              <dt>agentType</dt>
+              <dd>cowork-check</dd>
+            </div>
+            <div class="receipt-item">
+              <dt>bindingEvidence</dt>
+              <dd>declared</dd>
+            </div>
+          </dl>
+          <div class="receipt-stamp" aria-hidden="true">
+            <span>CHECKED</span>
+            <strong>PASS</strong>
+            <small>bound to change set</small>
           </div>
         </div>
+        <div class="section-foot" aria-hidden="true"><span>CWF–001 / SHEET 04</span><span>PROJECT RECORD</span><span>REV 2.10.1</span></div>
       </div>
     </section>
 
     <section class="section hosts" id="hosts" aria-labelledby="hosts-title">
       <div class="shell hosts-layout">
-        <div>
-          <h2 id="hosts-title">不换编辑器，<br>也不换宿主。</h2>
-          <p class="section-intro">同一套项目协作约定，接到你已经在用的 AI 编码宿主。任务状态属于项目，不属于某一家工具。</p>
+        <div class="hosts-intro">
+          <h2 id="hosts-title">同一套记录，<br>八个宿主都能读。</h2>
+          <p class="section-intro">任务状态属于项目，不属于某一家工具。接入方式不同，读到的项目事实相同。</p>
         </div>
-        <div>
+        <div class="hosts-register">
+          <div class="host-register-head" aria-hidden="true">
+            <span>宿主 / HOST</span>
+            <span>接入方式 / INTEGRATION</span>
+          </div>
           <ul class="host-list" aria-label="支持的宿主">
             <li><span class="host-name">Codex</span><span class="host-type">初始化即用</span></li>
             <li><span class="host-name">Claude Code</span><span class="host-type">初始化即用</span></li>
@@ -387,14 +477,17 @@
           <p class="host-note">ZCode、Qoder、Kimi Code、DeepSeek Harness 与 Pi 通过 <code>cwf host add &lt;host&gt;</code> 安装机器级组件；具体重启与升级说明见宿主接入文档。</p>
         </div>
       </div>
+      <div class="shell">
+        <div class="section-foot" aria-hidden="true"><span>CWF–001 / SHEET 05</span><span>HOSTS</span><span>REV 2.10.1</span></div>
+      </div>
     </section>
 
     <section class="section start" id="start" aria-labelledby="start-title">
       <div class="shell start-grid">
         <div class="start-copy">
           <h2 id="start-title">把流程放回<br>项目里。</h2>
-          <p class="section-intro">从一个真实任务开始。初始化只添加协作约定与对应文件，不会改写业务代码，也不会替换你已有的任务系统之外的工程结构。</p>
-          <div class="resource-links">
+          <p class="section-intro">从一个真实任务开始。初始化只添加协作约定与对应文件，不会改写业务代码，也不会替换你已有的工程结构。</p>
+          <div class="resource-links" aria-label="资源链接">
             <a href="https://github.com/fishlikewater/cowork-flow">GitHub 仓库</a>
             <a href="https://github.com/fishlikewater/cowork-flow/blob/main/docs/index.md">中文文档</a>
             <a href="https://www.npmjs.com/package/cowork-flow">npm 包</a>
@@ -404,24 +497,33 @@
 
         <div class="steps">
           <div class="step">
-            <h3>安装 CLI</h3>
-            <p>需要 Node.js 20 或更高版本；项目运行时还需要 Python 3.10 或更高版本。</p>
+            <div class="step-head">
+              <span class="step-index">01</span>
+              <h3>安装 CLI</h3>
+            </div>
+            <p>需要 Node.js 20 或更高版本；项目运行时还需要 Python 3.10 或更高版本。安装后可用 <code>cwf --version</code> 确认。</p>
             <div class="command">
-              <pre><code id="cmd-install">npm install -g cowork-flow</code></pre>
+              <pre><code class="command-mirror">npm install -g cowork-flow</code></pre>
               <button class="copy-button" type="button" data-copy-target="cmd-install" data-copied-label="已复制" data-copy-error-label="复制失败，请手动选择">复制</button>
             </div>
           </div>
           <div class="step">
-            <h3>初始化项目</h3>
+            <div class="step-head">
+              <span class="step-index">02</span>
+              <h3>初始化项目</h3>
+            </div>
             <p>先用 <code>--dry-run</code> 预览将写入的文件，确认后再应用。</p>
             <div class="command">
-              <pre><code id="cmd-init"><span class="cmd-word">cwf</span> <span class="cmd-word">project</span> <span class="cmd-word">init</span> <span class="cmd-word">--host</span> <span class="cmd-word">codex</span> <span class="cmd-word">--developer</span> <span class="cmd-word">alice</span> <span class="cmd-word">--dry-run</span>
-<span class="cmd-word">cwf</span> <span class="cmd-word">project</span> <span class="cmd-word">init</span> <span class="cmd-word">--host</span> <span class="cmd-word">codex</span> <span class="cmd-word">--developer</span> <span class="cmd-word">alice</span></code></pre>
+              <pre><code id="cmd-init">cwf project init --host codex --developer alice --dry-run
+cwf project init --host codex --developer alice</code></pre>
               <button class="copy-button" type="button" data-copy-target="cmd-init" data-copied-label="已复制" data-copy-error-label="复制失败，请手动选择">复制</button>
             </div>
           </div>
           <div class="step">
-            <h3>回到宿主开始</h3>
+            <div class="step-head">
+              <span class="step-index">03</span>
+              <h3>回到宿主开始</h3>
+            </div>
             <p>打开项目并新开会话，直接描述目标；也可以先查看当前下一步。</p>
             <div class="command">
               <pre><code id="cmd-next">./.cowork-flow/run task next</code></pre>
@@ -435,7 +537,7 @@
   </main>
 
   <footer class="site-footer">
-    <div class="shell footer-inner">
+    <div class="shell footer-grid">
       <a class="footer-brand" href="./" aria-label="cowork-flow 首页">
         <img src="assets/mark.svg" alt="" width="20" height="20">
         <span>cowork-flow · 项目内的 AI 协作流程</span>
@@ -446,6 +548,7 @@
         <a href="https://github.com/fishlikewater/cowork-flow/blob/main/docs/architecture.md">架构</a>
         <a href="https://github.com/fishlikewater/cowork-flow/blob/main/LICENSE">MIT License</a>
       </nav>
+      <p class="footer-meta">CWF–001 · REV 2.10.1 · MIT</p>
     </div>
   </footer>
 

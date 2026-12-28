@@ -1,19 +1,130 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="og-title og-desc">
+  <title id="og-title">cowork-flow — Sessions end. The project record doesn't.</title>
+  <desc id="og-desc">Drafting-sheet cover: cowork-flow keeps goals, plans, scope, evidence, and review receipts inside the repository.</desc>
   <defs>
-    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1.2" fill="#eaf1e9" opacity="0.13"/>
+    <pattern id="draft-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="#111c22" stroke-opacity="0.055" stroke-width="1"/>
     </pattern>
   </defs>
-  <rect width="1200" height="630" fill="#0e1b16"/>
-  <rect width="1200" height="630" fill="url(#dots)"/>
-  <path d="M78 510 H310 V392 H592 V224 H1008 V112 H1140" fill="none" stroke="#f16a42" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="78" cy="510" r="17" fill="#0e1b16" stroke="#f16a42" stroke-width="8"/>
-  <circle cx="310" cy="392" r="17" fill="#0e1b16" stroke="#f16a42" stroke-width="8"/>
-  <circle cx="592" cy="224" r="17" fill="#0e1b16" stroke="#f16a42" stroke-width="8"/>
-  <circle cx="1008" cy="112" r="17" fill="#0e1b16" stroke="#f16a42" stroke-width="8"/>
-  <text x="78" y="132" fill="#f2f4ec" font-family="Segoe UI, Arial, sans-serif" font-size="84" font-weight="700" letter-spacing="-2">cowork-flow</text>
-  <text x="82" y="188" fill="#b8c8bd" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="28" font-weight="500">把任务事实留在项目里，让每个会话从同一处继续。</text>
-  <rect x="78" y="568" width="360" height="1" fill="#f2f4ec" opacity="0.25"/>
-  <text x="82" y="602" fill="#96aa9e" font-family="Segoe UI, Arial, sans-serif" font-size="22" letter-spacing="1">PROJECT-NATIVE AGENT WORKFLOW</text>
-  <text x="1122" y="602" text-anchor="end" fill="#f16a42" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="600">fishlikewater.github.io/cowork-flow</text>
+
+  <rect width="1200" height="630" fill="#eef0eb"/>
+  <rect width="1200" height="630" fill="url(#draft-grid)"/>
+
+  <!-- registration crosses -->
+  <g fill="none" stroke="#111c22" stroke-width="1">
+    <path d="M20 8v24M8 20h24"/>
+    <path d="M1180 8v24M1168 20h24"/>
+    <path d="M20 598v24M8 610h24"/>
+    <path d="M1180 598v24M1168 610h24"/>
+  </g>
+
+  <!-- drawing sheet frame -->
+  <rect x="32" y="30" width="1136" height="570" fill="none" stroke="#111c22" stroke-width="2"/>
+  <path d="M32 92h1136M684 92v446M32 538h1136" fill="none" stroke="#111c22" stroke-width="1"/>
+
+  <!-- masthead -->
+  <g transform="translate(54 44)">
+    <rect x="0" y="0" width="32" height="32" fill="#eef0eb" stroke="#111c22" stroke-width="1.6"/>
+    <path d="M5.5 10h13M5.5 16h8.5M5.5 22h6" fill="none" stroke="#111c22" stroke-width="1.6"/>
+    <path d="M16.5 20.5l3 3 6.5-8" fill="none" stroke="#c23a18" stroke-width="2.8"/>
+  </g>
+  <text x="102" y="70" fill="#111c22" font-family="Bahnschrift, DIN Alternate, Segoe UI, sans-serif" font-size="29" font-weight="700" letter-spacing="-0.4">cowork-flow</text>
+  <text x="1144" y="62" text-anchor="end" fill="#52666b" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="600" letter-spacing="1.2">CWF–001 / REV 2.10.1 / ISSUED FOR HANDOFF</text>
+
+  <!-- main statement -->
+  <text x="58" y="218" fill="#111c22" font-family="Bahnschrift, Microsoft YaHei, sans-serif" font-size="66" font-weight="700" letter-spacing="-2">会话会结束。</text>
+  <rect x="54" y="238" width="492" height="80" fill="#e4b53c"/>
+  <text x="58" y="294" fill="#191b14" font-family="Bahnschrift, Microsoft YaHei, sans-serif" font-size="66" font-weight="700" letter-spacing="-2">项目记录不会。</text>
+
+  <text x="60" y="356" fill="#2c3d45" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="23.5" font-weight="600">把目标、计划、范围、证据与复核回执留在仓库里。</text>
+  <text x="60" y="388" fill="#52666b" font-family="Bahnschrift, Segoe UI, sans-serif" font-size="18">Goals, plans, scope, evidence, and review receipts stay in the repo.</text>
+
+  <!-- command band -->
+  <rect x="58" y="418" width="520" height="58" fill="#111c22"/>
+  <path d="M520 418v58" fill="none" stroke="#f2f4ef" stroke-opacity="0.24"/>
+  <text x="78" y="454" fill="#f2f4ef" font-family="Cascadia Mono, Consolas, monospace" font-size="20" font-weight="500">npm install -g cowork-flow</text>
+  <text x="555" y="453" text-anchor="middle" fill="#e4b53c" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="600" letter-spacing="1.2">COPY</text>
+  <text x="60" y="510" fill="#52666b" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="600" letter-spacing="1">NODE 20+ · PYTHON 3.10+ · MIT</text>
+
+  <!-- specimen task-record sheet -->
+  <rect x="684" y="124" width="452" height="392" fill="#f2f4ee" stroke="#111c22" stroke-width="1.5"/>
+  <rect x="684" y="124" width="452" height="36" fill="#dfe4dc"/>
+  <path d="M684 160h452" fill="none" stroke="#111c22" stroke-width="1"/>
+  <text x="700" y="147" fill="#2c3d45" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="600" letter-spacing="0.8">DETAIL A / TASK RECORD</text>
+  <text x="1120" y="147" text-anchor="end" fill="#2c3d45" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="600" letter-spacing="0.8">SPECIMEN</text>
+
+  <g font-family="Cascadia Mono, Consolas, monospace">
+    <!-- row 1 -->
+    <rect x="702" y="174" width="24" height="24" fill="none" stroke="#52666b" stroke-opacity="0.55"/>
+    <text x="714" y="190" text-anchor="middle" fill="#2c3d45" font-size="10" font-weight="600">A1</text>
+    <text x="740" y="177" fill="#52666b" font-size="10" font-weight="600" letter-spacing="0.7">GOAL</text>
+    <text x="740" y="197" fill="#111c22" font-size="16" font-weight="600">decision-anchor.md</text>
+    <text x="740" y="214" fill="#2c3d45" font-family="Segoe UI, sans-serif" font-size="11">Acceptance criteria AC-001…</text>
+    <text x="1120" y="192" text-anchor="end" fill="#52666b" font-size="10" font-weight="600">FILED</text>
+    <path d="M700 222h420" fill="none" stroke="#111c22" stroke-opacity="0.25"/>
+
+    <!-- row 2 -->
+    <rect x="702" y="230" width="24" height="24" fill="none" stroke="#52666b" stroke-opacity="0.55"/>
+    <text x="714" y="246" text-anchor="middle" fill="#2c3d45" font-size="10" font-weight="600">A2</text>
+    <text x="740" y="233" fill="#52666b" font-size="10" font-weight="600" letter-spacing="0.7">PLAN</text>
+    <text x="740" y="253" fill="#111c22" font-size="16" font-weight="600">plan.md</text>
+    <text x="740" y="270" fill="#2c3d45" font-family="Segoe UI, sans-serif" font-size="11">Dependencies, edges, verification</text>
+    <text x="1120" y="248" text-anchor="end" fill="#52666b" font-size="10" font-weight="600">FILED</text>
+    <path d="M700 278h420" fill="none" stroke="#111c22" stroke-opacity="0.25"/>
+
+    <!-- row 3 -->
+    <rect x="702" y="286" width="24" height="24" fill="none" stroke="#52666b" stroke-opacity="0.55"/>
+    <text x="714" y="302" text-anchor="middle" fill="#2c3d45" font-size="10" font-weight="600">A3</text>
+    <text x="740" y="289" fill="#52666b" font-size="10" font-weight="600" letter-spacing="0.7">SCOPE</text>
+    <text x="740" y="309" fill="#111c22" font-size="16" font-weight="600">implement.jsonl</text>
+    <text x="740" y="326" fill="#2c3d45" font-family="Segoe UI, sans-serif" font-size="11">Files allowed to change</text>
+    <text x="1120" y="304" text-anchor="end" fill="#52666b" font-size="10" font-weight="600">FILED</text>
+    <path d="M700 334h420" fill="none" stroke="#111c22" stroke-opacity="0.25"/>
+
+    <!-- row 4 -->
+    <rect x="702" y="342" width="24" height="24" fill="none" stroke="#52666b" stroke-opacity="0.55"/>
+    <text x="714" y="358" text-anchor="middle" fill="#2c3d45" font-size="10" font-weight="600">A4</text>
+    <text x="740" y="345" fill="#52666b" font-size="10" font-weight="600" letter-spacing="0.7">EVIDENCE</text>
+    <text x="740" y="365" fill="#111c22" font-size="16" font-weight="600">evidence.jsonl</text>
+    <text x="740" y="382" fill="#2c3d45" font-family="Segoe UI, sans-serif" font-size="11">Command results and file refs</text>
+    <text x="1120" y="360" text-anchor="end" fill="#52666b" font-size="10" font-weight="600">FILED</text>
+    <path d="M700 390h420" fill="none" stroke="#111c22" stroke-opacity="0.25"/>
+
+    <!-- row 5 -->
+    <rect x="702" y="398" width="24" height="24" fill="none" stroke="#52666b" stroke-opacity="0.55"/>
+    <text x="714" y="414" text-anchor="middle" fill="#2c3d45" font-size="10" font-weight="600">A5</text>
+    <text x="740" y="401" fill="#52666b" font-size="10" font-weight="600" letter-spacing="0.7">REVIEW</text>
+    <text x="740" y="421" fill="#111c22" font-size="16" font-weight="600">review.jsonl</text>
+    <text x="740" y="438" fill="#2c3d45" font-family="Segoe UI, sans-serif" font-size="11">Bound receipt from one checker</text>
+    <text x="1120" y="416" text-anchor="end" fill="#9f2a22" font-size="10" font-weight="600">PASS</text>
+  </g>
+
+  <path d="M684 454h452" fill="none" stroke="#111c22" stroke-width="1"/>
+  <text x="700" y="477" fill="#2c3d45" font-family="Segoe UI, sans-serif" font-size="12">A receipt binds to the change fingerprint;</text>
+  <text x="700" y="495" fill="#2c3d45" font-family="Segoe UI, sans-serif" font-size="12">edits make an old receipt stale.</text>
+
+  <!-- review stamp -->
+  <g transform="translate(1042 480) rotate(-5)">
+    <rect x="-53" y="-31" width="106" height="62" fill="#dfe4dc" stroke="#cf3b2f" stroke-width="2.5"/>
+    <rect x="-49" y="-27" width="98" height="54" fill="none" stroke="#cf3b2f" stroke-width="1"/>
+    <text x="0" y="-11" text-anchor="middle" fill="#9f2a22" font-family="Cascadia Mono, Consolas, monospace" font-size="7.5" font-weight="600" letter-spacing="1.4">REVIEWED</text>
+    <text x="0" y="12" text-anchor="middle" fill="#9f2a22" font-family="Bahnschrift, Segoe UI, sans-serif" font-size="25" font-weight="700" letter-spacing="1.5">PASS</text>
+    <text x="0" y="25" text-anchor="middle" fill="#9f2a22" font-family="Cascadia Mono, Consolas, monospace" font-size="7.5" font-weight="600">rr-… · bound</text>
+  </g>
+
+  <!-- title block -->
+  <rect x="32" y="538" width="1136" height="52" fill="#f2f4ee"/>
+  <path d="M330 538v52M570 538v52M810 538v52" fill="none" stroke="#111c22" stroke-width="1"/>
+  <g font-family="Cascadia Mono, Consolas, monospace" font-size="8.5" font-weight="600" fill="#52666b" letter-spacing="1.1">
+    <text x="46" y="553">PROJECT</text>
+    <text x="344" y="553">SHEET SET</text>
+    <text x="584" y="553">RUNTIME</text>
+    <text x="824" y="553">SITE</text>
+  </g>
+  <g font-family="Bahnschrift, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#111c22">
+    <text x="46" y="574">cowork-flow</text>
+    <text x="344" y="574">ONE TASK / FIVE SHEETS</text>
+    <text x="584" y="574">NODE 20+ · PYTHON 3.10+ · MIT</text>
+    <text x="824" y="574">fishlikewater.github.io/cowork-flow</text>
+  </g>
 </svg>

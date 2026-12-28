@@ -1,0 +1,301 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-28T11:23:00Z",
+  "title": "Design System: cowork-flow GitHub Pages",
+  "extensions": {
+    "colorMeta": {
+      "vellum": {
+        "role": "neutral",
+        "displayName": "Vellum White",
+        "canonical": "#eef0eb",
+        "tonalRamp": ["#1a1e1b", "#2f3630", "#49534b", "#68746b", "#8e9990", "#b6beb7", "#d7dcd6", "#f7f8f6"]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Sheet White",
+        "canonical": "#f2f4ee",
+        "tonalRamp": ["#1c1f1b", "#303630", "#4c544a", "#6c766b", "#929b90", "#bac1b7", "#dadfd6", "#f2f4ee"]
+      },
+      "recessed": {
+        "role": "neutral",
+        "displayName": "Recessed Rule Gray",
+        "canonical": "#dfe4dc",
+        "tonalRamp": ["#191c18", "#2b302a", "#434b42", "#5f6a60", "#7f8b81", "#a7b0a7", "#cbd2c9", "#dfe4dc"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Blue-Black Ink",
+        "canonical": "#111c22",
+        "tonalRamp": ["#05090b", "#0b1216", "#111c22", "#1d2f38", "#2c4551", "#486370", "#8c9da5", "#d4dadd"]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#2c3d45",
+        "tonalRamp": ["#12191d", "#1a252b", "#24323a", "#2c3d45", "#40555f", "#5c747f", "#91a4ab", "#d2dadc"]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Register",
+        "canonical": "#52666b",
+        "tonalRamp": ["#1c2426", "#2a3538", "#3b4c50", "#52666b", "#6d8388", "#90a3a7", "#bbc8ca", "#e3e8e9"]
+      },
+      "drafting-blue": {
+        "role": "primary",
+        "displayName": "Drafting Blue",
+        "canonical": "#1d5b77",
+        "tonalRamp": ["#08212c", "#0d3241", "#14455b", "#1d5b77", "#2c7d9e", "#58a2c0", "#9acbe0", "#d6edf7"]
+      },
+      "stamp-red": {
+        "role": "tertiary",
+        "displayName": "Review Stamp Red",
+        "canonical": "#cf3b2f",
+        "tonalRamp": ["#3d0e0a", "#5e1712", "#86231c", "#cf3b2f", "#e4584d", "#f18c84", "#f9c4bf", "#fdeae8"]
+      },
+      "stamp-deep": {
+        "role": "tertiary",
+        "displayName": "Deep Stamp Red",
+        "canonical": "#9f2a22",
+        "tonalRamp": ["#2c0705", "#57110d", "#7b1d18", "#9f2a22", "#c23f35", "#d97068", "#eab0ab", "#f8e3e1"]
+      },
+      "marker-yellow": {
+        "role": "tertiary",
+        "displayName": "Drafting Yellow",
+        "canonical": "#e4b53c",
+        "tonalRamp": ["#3c2d08", "#5e470d", "#8d6b15", "#e4b53c", "#edc760", "#f3d989", "#f9ecc0", "#fdf8e8"]
+      },
+      "route-ground": {
+        "role": "primary",
+        "displayName": "Route Blueprint Ground",
+        "canonical": "#123c4d",
+        "tonalRamp": ["#06151b", "#0a222c", "#0e2e3b", "#123c4d", "#1c5a72", "#367f98", "#8cb8c8", "#d5e8ef"]
+      },
+      "route-key": {
+        "role": "tertiary",
+        "displayName": "Route Key Gold",
+        "canonical": "#e8c66a",
+        "tonalRamp": ["#2e2508", "#5c4a11", "#8f741b", "#e8c66a", "#edcf83", "#f2dba2", "#f7e8c3", "#fcf5e2"]
+      },
+      "route-value": {
+        "role": "primary",
+        "displayName": "Route Value Blue",
+        "canonical": "#a8d6e5",
+        "tonalRamp": ["#122b33", "#254f60", "#3a768d", "#a8d6e5", "#badfec", "#cde8f1", "#e0f1f6", "#f0f9fb"]
+      },
+      "route-dim": {
+        "role": "neutral",
+        "displayName": "Route Dim Blue-Gray",
+        "canonical": "#8faeb4",
+        "tonalRamp": ["#15282b", "#294f56", "#41757e", "#8faeb4", "#a3bdc1", "#b9cdd0", "#d1dfe1", "#e9f0f1"]
+      },
+      "route-accent": {
+        "role": "tertiary",
+        "displayName": "Route Accent Coral",
+        "canonical": "#ff8d7d",
+        "tonalRamp": ["#3d100a", "#7a2015", "#b73627", "#ff8d7d", "#ffa69a", "#ffbeb6", "#ffd7d2", "#ffedeb"]
+      },
+      "footer-muted": {
+        "role": "neutral",
+        "displayName": "Footer Register",
+        "canonical": "#a9bbb9",
+        "tonalRamp": ["#1b2423", "#354645", "#566f6c", "#a9bbb9", "#b9c8c7", "#cad6d5", "#dce4e3", "#edf2f1"]
+      },
+      "night-ground": {
+        "role": "neutral",
+        "displayName": "Night Drafting Ground",
+        "canonical": "#0b151a",
+        "tonalRamp": ["#05090b", "#080f13", "#0b151a", "#12252e", "#1d3845", "#325362", "#86a0ab", "#d3dfe3"]
+      },
+      "night-ink": {
+        "role": "neutral",
+        "displayName": "Night Drafting Ink",
+        "canonical": "#edf1ec",
+        "tonalRamp": ["#171d19", "#28332c", "#44534a", "#697a70", "#93a49a", "#bac8c0", "#dce3dd", "#edf1ec"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "First-viewport statement and oversized 404 numeral; condensed industrial display type."
+      },
+      "section": {
+        "displayName": "Section Headline",
+        "purpose": "Two-line drawing-sheet section headings paired with explanatory copy."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Explanatory prose, step copy and interface labels."
+      },
+      "label": {
+        "displayName": "Register Mono",
+        "purpose": "File names, commands, stage indices, receipt fields and host metadata."
+      },
+      "navigation-link": {
+        "displayName": "Navigation Link",
+        "purpose": "Primary navigation links in the masthead: body family at 0.82rem with 600 weight."
+      },
+      "button": {
+        "displayName": "Button Label",
+        "purpose": "Primary and quiet action labels: body family at 0.88rem, 650 weight, tight 1.2 leading."
+      },
+      "command": {
+        "displayName": "Command Text",
+        "purpose": "Install and setup commands in black ink bands: mono at 0.8rem with 1.65 leading."
+      },
+      "route-tab": {
+        "displayName": "Route Tab Label",
+        "purpose": "Five drawing-index tab labels: condensed display family with fluid 1.05–1.28rem sizing."
+      },
+      "receipt-value": {
+        "displayName": "Receipt Value",
+        "purpose": "Review receipt field values: mono at 0.82rem with 1.55 leading."
+      },
+      "stamp": {
+        "displayName": "Stamp Word",
+        "purpose": "Pass and void stamp wordmarks: condensed display family with a 1.65rem receipt baseline, 1.4rem hero size (1.2rem on phones), and 1.85rem VOID size."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "skip-link-reveal",
+        "value": "transform 0.16s ease-out",
+        "purpose": "Reveal the keyboard skip link without decorative motion."
+      },
+      {
+        "name": "action-nudge",
+        "value": "transform 0.18s ease-out",
+        "purpose": "Nudge the primary-button arrow on hover."
+      },
+      {
+        "name": "panel-in",
+        "value": "panel-in 0.32s ease-out",
+        "purpose": "Fade and lift a route panel into its ruled slot; disabled under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      { "name": "desktop-nav", "value": "981px" },
+      { "name": "hide-brand-meta", "value": "1120px" },
+      { "name": "tablet-collapse", "value": "980px" },
+      { "name": "phone-compact", "value": "680px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single inked drafting-blue action on a paper sheet.",
+      "html": "<a class='ds-button-primary' href='#start'>三步开始使用<svg viewBox='0 0 20 20' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M4 10h12M11 5l5 5-5 5'></path></svg></a>",
+      "css": ".ds-button-primary { display: inline-flex; min-height: 2.9rem; align-items: center; justify-content: center; gap: 0.65rem; padding: 0.72rem 1.05rem; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-contrast); font-family: var(--font-body); font-size: 0.88rem; font-weight: 650; line-height: 1.2; text-decoration: none; } .ds-button-primary:hover { border-color: var(--accent-strong); background: var(--accent-strong); color: var(--accent-contrast); } .ds-button-primary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; } .ds-button-primary svg { width: 1rem; height: 1rem; transition: transform 0.18s ease-out; } .ds-button-primary:hover svg { transform: translateX(3px); }"
+    },
+    {
+      "name": "Quiet Link Action",
+      "kind": "button",
+      "description": "Text-only secondary action marked with a two-pixel stamp-red underline.",
+      "html": "<a class='ds-button-quiet' href='#workflow'>看任务如何留痕</a>",
+      "css": ".ds-button-quiet { display: inline-flex; min-height: 2.9rem; align-items: center; justify-content: center; gap: 0.65rem; padding: 0.4rem 0; color: var(--ink); font-family: var(--font-body); font-size: 0.88rem; font-weight: 650; line-height: 1.2; text-decoration: underline; text-decoration-color: var(--stamp); text-decoration-thickness: 2px; text-underline-offset: 0.3em; } .ds-button-quiet:hover { color: var(--stamp-deep); } .ds-button-quiet:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }"
+    },
+    {
+      "name": "Command Band",
+      "kind": "input",
+      "refersTo": "command-band",
+      "description": "Ink-filled install field with an attached copy action; stacks on phones.",
+      "html": "<div class='ds-command-band'><pre><code>npm install -g cowork-flow</code></pre><button class='ds-copy-button' type='button'>复制</button></div>",
+      "css": ".ds-command-band { display: flex; min-width: 0; align-items: stretch; border: 1px solid var(--ink); background: var(--band-bg); color: var(--band-ink); } .ds-command-band pre { min-width: 0; flex: 1; margin: 0; padding: 0.9rem 1rem; overflow-x: auto; color: var(--band-ink); font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.65; tab-size: 2; } .ds-copy-button { flex: none; min-width: 4.2rem; padding: 0 0.9rem; border: 0; border-left: 1px solid var(--band-line); background: transparent; color: var(--band-ink); font-family: var(--font-body); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.03em; cursor: pointer; } .ds-copy-button:hover, .ds-copy-button:focus-visible { background: var(--marker); color: var(--marker-ink); } .ds-copy-button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; } @media (max-width: 680px) { .ds-command-band { flex-direction: column; align-items: stretch; } .ds-command-band pre { overflow-x: visible; white-space: pre-wrap; overflow-wrap: anywhere; } .ds-copy-button { min-height: 2.35rem; padding: 0.45rem 0.9rem; border-top: 1px solid var(--band-line); border-left: 0; text-align: right; } }"
+    },
+    {
+      "name": "Masthead Navigation",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "Sticky ruled masthead with inlined brand mark, register code, five section links, language switch, theme control and responsive menu control.",
+      "html": "<header class='ds-site-header'><div class='ds-shell ds-masthead'><a class='ds-brand' href='#' aria-label='cowork-flow 首页'><svg class='ds-brand-svg' viewBox='0 0 24 24' aria-hidden='true'><rect x='1.25' y='1.25' width='21.5' height='21.5' fill='#eef0eb' stroke='#111c22' stroke-width='1.5'></rect><path d='M4.8 7.4h7.7M4.8 11.4h5.2M4.8 15.4h4.1' fill='none' stroke='#111c22' stroke-width='1.35' stroke-linecap='square'></path><path d='M12.9 14.7l2.1 2.1 4.3-5.2' fill='none' stroke='#c23a18' stroke-width='2.35' stroke-linecap='square' stroke-linejoin='miter'></path><path d='M18 4.5v3.1M16.45 6.05h3.1' fill='none' stroke='#c23a18' stroke-width='1.2'></path></svg><span class='ds-brand-word'>cowork<span class='ds-brand-slash'>/</span>flow</span></a><span class='ds-brand-meta' aria-hidden='true'>CWF–001 / REV 2.10.1</span><nav class='ds-primary-nav' aria-label='主导航'><a href='#why'>为什么</a><a href='#workflow'>任务图纸</a><a href='#facts'>项目记录</a><a href='#hosts'>宿主</a><a href='#start'>开始</a></nav><div class='ds-header-tools'><a class='ds-lang-switch' href='#' hreflang='en' lang='en' aria-label='Switch to English'>EN</a><button class='ds-icon-button ds-theme-toggle' type='button' aria-label='切换浅色或深色主题' aria-pressed='false'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' aria-hidden='true'><circle cx='12' cy='12' r='4.1'></circle><path d='M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.5 5.5 7 7M17 17l1.5 1.5M18.5 5.5 17 7M7 17l-1.5 1.5'></path></svg></button><button class='ds-icon-button ds-menu-toggle' type='button' aria-label='打开导航' aria-expanded='false'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' aria-hidden='true'><path d='M4 7h16M4 12h16M4 17h16'></path></svg></button></div></div></header>",
+      "css": ".ds-site-header { position: sticky; top: 0; z-index: 40; background: var(--bg); border-bottom: 1px solid var(--ink); } .ds-shell { width: min(100%, calc(var(--shell) + var(--gutter) * 2)); margin-inline: auto; padding-inline: var(--gutter); } .ds-masthead { display: flex; min-height: 4.35rem; align-items: center; gap: 1rem; } .ds-brand { display: inline-flex; flex: none; align-items: center; gap: 0.6rem; color: var(--ink); font-family: var(--font-display); font-size: 1.08rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1; text-decoration: none; } .ds-brand-svg { width: 1.55rem; height: 1.55rem; flex: none; } .ds-brand-slash { padding-inline: 0.04em; color: var(--stamp); font-weight: 600; } .ds-brand-meta { margin-left: 0.25rem; padding-left: 0.9rem; border-left: 1px solid var(--line-strong); color: var(--muted); font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.09em; line-height: 1.4; white-space: nowrap; } .ds-primary-nav { display: flex; align-items: center; gap: clamp(1rem, 2vw, 1.8rem); margin-left: auto; } .ds-primary-nav a { color: var(--ink-soft); font-family: var(--font-body); font-size: 0.82rem; font-weight: 600; letter-spacing: 0.01em; text-decoration: none; white-space: nowrap; } .ds-primary-nav a:hover { color: var(--ink); text-decoration: underline; text-decoration-color: var(--stamp); text-decoration-thickness: 2px; text-underline-offset: 0.38em; } .ds-header-tools { display: flex; flex: none; align-items: center; gap: 0.4rem; } .ds-lang-switch, .ds-icon-button { display: inline-flex; width: 2.35rem; height: 2.35rem; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; line-height: 1; text-decoration: none; cursor: pointer; } .ds-lang-switch { width: auto; padding-inline: 0.65rem; } .ds-lang-switch:hover, .ds-icon-button:hover { border-color: var(--ink); background: var(--ink); color: var(--bg); } .ds-icon-button svg { width: 1.08rem; height: 1.08rem; } .ds-menu-toggle { display: none; } .ds-masthead a:focus-visible, .ds-icon-button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; } @media (max-width: 1120px) { .ds-brand-meta { display: none; } } @media (max-width: 980px) { .ds-primary-nav { display: none; } .ds-menu-toggle { display: inline-flex; } } @media (max-width: 680px) { .ds-masthead { min-height: 4rem; } .ds-brand { font-size: 1rem; } }"
+    },
+    {
+      "name": "Route Tabs",
+      "kind": "nav",
+      "refersTo": "route-tab-selected",
+      "description": "Five equal drawing-index tabs on the blueprint ground, with a yellow selected rule.",
+      "html": "<div class='ds-route-tabs' role='tablist' aria-label='任务路线阶段'><button class='ds-route-tab' type='button' role='tab' aria-selected='true'><span class='ds-route-tab-index'>01</span><span class='ds-route-tab-text'><span class='ds-route-tab-label'>目标</span><span class='ds-route-tab-file'>decision-anchor.md</span></span></button><button class='ds-route-tab' type='button' role='tab' aria-selected='false'><span class='ds-route-tab-index'>02</span><span class='ds-route-tab-text'><span class='ds-route-tab-label'>计划</span><span class='ds-route-tab-file'>plan.md</span></span></button><button class='ds-route-tab' type='button' role='tab' aria-selected='false'><span class='ds-route-tab-index'>03</span><span class='ds-route-tab-text'><span class='ds-route-tab-label'>范围</span><span class='ds-route-tab-file'>implement.jsonl</span></span></button><button class='ds-route-tab' type='button' role='tab' aria-selected='false'><span class='ds-route-tab-index'>04</span><span class='ds-route-tab-text'><span class='ds-route-tab-label'>实施</span><span class='ds-route-tab-file'>owned paths</span></span></button><button class='ds-route-tab' type='button' role='tab' aria-selected='false'><span class='ds-route-tab-index'>05</span><span class='ds-route-tab-text'><span class='ds-route-tab-label'>复核</span><span class='ds-route-tab-file'>review.jsonl</span></span></button></div>",
+      "css": ".ds-route-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--route-line-strong); border-bottom: 1px solid var(--route-line-strong); background: var(--route-bg); } .ds-route-tab { position: relative; display: flex; min-width: 0; min-height: 6.2rem; align-items: flex-start; gap: 0.7rem; padding: 1.15rem 0.8rem 1rem 0; border: 0; border-right: 1px solid var(--route-line); background: transparent; color: var(--route-muted); text-align: left; cursor: pointer; } .ds-route-tab:last-child { border-right: 0; } .ds-route-tab:hover { color: var(--route-ink); } .ds-route-tab:hover .ds-route-tab-index { border-color: var(--route-ink); } .ds-route-tab:focus-visible { outline: 3px solid var(--route-focus); outline-offset: -3px; } .ds-route-tab[aria-selected='true'] { background: var(--route-panel); color: var(--route-ink); } .ds-route-tab[aria-selected='true']::after { content: ''; position: absolute; right: 0; bottom: -1px; left: 0; height: 3px; background: var(--marker); } .ds-route-tab-index { display: inline-grid; flex: none; width: 1.7rem; height: 1.7rem; place-items: center; border: 1px solid var(--route-muted); font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; line-height: 1; } .ds-route-tab[aria-selected='true'] .ds-route-tab-index { border-color: var(--marker); background: var(--marker); color: var(--marker-ink); } .ds-route-tab-text { min-width: 0; } .ds-route-tab-label { display: block; font-family: var(--font-display); font-size: clamp(1.05rem, 1.55vw, 1.28rem); font-weight: 650; letter-spacing: -0.01em; line-height: 1.15; } .ds-route-tab-file { display: block; margin-top: 0.32rem; color: inherit; font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.4; opacity: 0.8; white-space: nowrap; } @media (max-width: 680px) { .ds-route-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); } .ds-route-tab { min-height: 5.2rem; flex-direction: column; align-items: flex-start; gap: 0.42rem; padding: 0.8rem 0.42rem 0.75rem 0; } .ds-route-tab-index { width: auto; height: auto; border: 0; background: transparent; color: inherit; font-size: 0.75rem; letter-spacing: 0.05em; } .ds-route-tab[aria-selected='true'] .ds-route-tab-index { border: 0; background: transparent; color: var(--marker); } .ds-route-tab-label { font-size: 0.96rem; } .ds-route-tab-file { display: none; } }"
+    },
+    {
+      "name": "Review Receipt",
+      "kind": "custom",
+      "refersTo": "receipt",
+      "description": "Bound review record with ruled fields and a double-framed rotated PASS stamp.",
+      "html": "<section class='ds-receipt'><div class='ds-receipt-head'><span>复核回执 / 字段示意</span><span>REVIEW RECEIPT / SPECIMEN</span></div><dl class='ds-receipt-grid'><div><dt>result</dt><dd><strong>pass</strong></dd></div><div><dt>findings</dt><dd>[]</dd></div><div><dt>changedFingerprint</dt><dd>…当前变更集摘要…</dd></div><div><dt>contextId</dt><dd>rtx_… 唯一绑定上下文…</dd></div><div><dt>agentType</dt><dd>cowork-check</dd></div><div><dt>bindingEvidence</dt><dd>declared</dd></div></dl><div class='ds-stamp'><span>CHECKED</span><strong>PASS</strong><small>bound to change set</small></div></section>",
+      "css": ".ds-receipt { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-top: clamp(2.5rem, 4vw, 3.4rem); border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); background: var(--bg-sheet); color: var(--ink); } .ds-receipt-head { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.62rem 1rem; border-bottom: 1px solid var(--ink); background: var(--bg-recessed); color: var(--ink-soft); font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; line-height: 1.45; } .ds-receipt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; } .ds-receipt-grid > div { min-width: 0; padding: 0.8rem 1rem; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); } .ds-receipt-grid > div:nth-child(3n) { border-right: 0; } .ds-receipt-grid > div:nth-last-child(-n + 2) { border-bottom: 0; } .ds-receipt-grid dt { color: var(--muted); font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.02em; line-height: 1.5; } .ds-receipt-grid dd { margin: 0.28rem 0 0; overflow-wrap: anywhere; color: var(--ink); font-family: var(--font-mono); font-size: 0.82rem; line-height: 1.55; } .ds-receipt-grid dd strong { color: var(--stamp-deep); font-weight: 700; } .ds-stamp { position: relative; grid-column: 2; grid-row: 2; align-self: center; justify-self: center; width: 9.8rem; margin: 1rem 1.5rem; padding: 0.52rem 0.45rem 0.45rem; border: 2px solid var(--stamp); color: var(--stamp-deep); text-align: center; transform: rotate(-4deg); } .ds-stamp::before { content: ''; position: absolute; inset: 3px; border: 1px solid var(--stamp); pointer-events: none; } .ds-stamp span, .ds-stamp small { display: block; font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; line-height: 1.25; } .ds-stamp span { letter-spacing: 0.13em; } .ds-stamp small { letter-spacing: 0.01em; white-space: nowrap; } .ds-stamp strong { display: block; margin: 0.14rem 0 0.12rem; font-family: var(--font-display); font-size: 1.65rem; font-stretch: 86%; font-weight: 700; letter-spacing: 0.05em; line-height: 1; } @media (max-width: 680px) { .ds-receipt { grid-template-columns: minmax(0, 1fr); } .ds-receipt-head { flex-direction: column; align-items: flex-start; gap: 0.15rem; } .ds-receipt-grid { grid-template-columns: minmax(0, 1fr); } .ds-receipt-grid > div, .ds-receipt-grid > div:nth-child(3n) { border-right: 0; } .ds-receipt-grid > div:nth-last-child(-n + 2) { border-bottom: 1px solid var(--line); } .ds-receipt-grid > div:last-child { border-bottom: 0; } .ds-stamp { grid-column: 1; grid-row: auto; justify-self: start; margin: 1.1rem 1rem 1.2rem; } }"
+    },
+    {
+      "name": "File Tree Panel",
+      "kind": "card",
+      "description": "Ruled project-record panel that shows the actual artifact tree in monospace.",
+      "html": "<div class='ds-file-panel'><div class='ds-file-panel-bar'><span>项目内的事实结构</span><span>跨会话可读</span></div><pre class='ds-file-tree'><span class='ds-tree-root'>.cowork-flow/</span>\n├── <span class='ds-tree-folder'>tasks/</span>\n│   └── 12-28-orders-filter/\n│       ├── <span class='ds-tree-file'>decision-anchor.md</span> <span class='ds-tree-note'># 目标与 AC</span>\n│       ├── <span class='ds-tree-file'>implement.jsonl</span> <span class='ds-tree-note'># 文件边界</span>\n│       ├── <span class='ds-tree-file'>evidence.jsonl</span> <span class='ds-tree-note'># 验收证据</span>\n│       └── <span class='ds-tree-file'>review.jsonl</span> <span class='ds-tree-note'># 复核回执</span>\n├── <span class='ds-tree-folder'>plans/</span>\n│   └── 2026-12-28-orders-filter.md\n├── <span class='ds-tree-folder'>spec/</span>\n│   └── contracts/ · runtime/ · schemas/\n└── <span class='ds-tree-file'>run</span> <span class='ds-tree-note'># 项目内入口</span></pre></div>",
+      "css": ".ds-file-panel { min-width: 0; border: 1px solid var(--ink); background: var(--bg-sheet); } .ds-file-panel-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.68rem 0.95rem; border-bottom: 1px solid var(--ink); background: var(--bg-recessed); color: var(--ink-soft); font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; line-height: 1.45; } .ds-file-tree { margin: 0; padding: 1.25rem 1rem 1.35rem; overflow-x: auto; color: var(--ink-soft); font-family: var(--font-mono); font-size: 0.78rem; line-height: 1.9; tab-size: 2; } .ds-tree-root, .ds-tree-file { color: var(--ink); } .ds-tree-folder { color: var(--accent-strong); font-weight: 600; } .ds-tree-note { color: var(--muted); } @media (max-width: 680px) { .ds-file-tree { overflow-x: visible; overflow-wrap: anywhere; white-space: pre-wrap; } }"
+    },
+    {
+      "name": "Host Register",
+      "kind": "card",
+      "description": "Two-column ruled host register with monospace integration labels.",
+      "html": "<div class='ds-host-register'><div class='ds-host-register-head'><span>宿主 / HOST</span><span>接入方式 / INTEGRATION</span></div><ul class='ds-host-list' aria-label='支持的宿主'><li><span class='ds-host-name'>Codex</span><span class='ds-host-type'>初始化即用</span></li><li><span class='ds-host-name'>Claude Code</span><span class='ds-host-type'>初始化即用</span></li><li><span class='ds-host-name'>OpenCode</span><span class='ds-host-type'>初始化即用</span></li><li><span class='ds-host-name'>ZCode</span><span class='ds-host-type'>机器级组件</span></li><li><span class='ds-host-name'>Qoder</span><span class='ds-host-type'>机器级组件</span></li><li><span class='ds-host-name'>Kimi Code</span><span class='ds-host-type'>机器级组件</span></li><li><span class='ds-host-name'>DeepSeek Harness</span><span class='ds-host-type'>机器级组件</span></li><li><span class='ds-host-name'>Pi</span><span class='ds-host-type'>机器级组件</span></li></ul><p class='ds-host-note'>ZCode、Qoder、Kimi Code、DeepSeek Harness 与 Pi 通过 <code>cwf host add &lt;host&gt;</code> 安装机器级组件；具体重启与升级说明见宿主接入文档。</p></div>",
+      "css": ".ds-host-register { border-top: 2px solid var(--ink); background: var(--bg-elevated); color: var(--ink); } .ds-host-register-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; padding: 0.55rem 0; border-bottom: 1px solid var(--ink); color: var(--muted); font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; line-height: 1.5; } .ds-host-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; } .ds-host-list li { display: flex; min-width: 0; min-height: 4.5rem; align-items: baseline; justify-content: space-between; gap: 0.8rem; padding: 1.05rem 1rem 1.05rem 0; border-bottom: 1px solid var(--line-strong); } .ds-host-list li:nth-child(even) { padding-left: 1rem; border-left: 1px solid var(--line); } .ds-host-name { font-family: var(--font-display); font-size: clamp(1.15rem, 1.8vw, 1.52rem); font-weight: 650; letter-spacing: -0.015em; line-height: 1.15; } .ds-host-type { flex: none; color: var(--muted); font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.45; text-align: right; } .ds-host-note { max-width: 60ch; margin: 1.25rem 0 0; color: var(--ink-soft); font-size: 0.86rem; line-height: 1.78; } .ds-host-note code { font-family: var(--font-mono); font-size: 0.9em; } @media (max-width: 680px) { .ds-host-register { border-top-width: 1px; } .ds-host-list { grid-template-columns: minmax(0, 1fr); } .ds-host-list li, .ds-host-list li:nth-child(even) { min-height: 0; padding: 0.9rem 0; border-left: 0; } .ds-host-type { font-size: 0.75rem; } }"
+    },
+    {
+      "name": "Void Error Sheet",
+      "kind": "card",
+      "description": "A 404 shown as an unissued drawing sheet, with oversized stamp-red numeral and VOID stamp.",
+      "html": "<main class='ds-error-sheet'><div class='ds-error-register'><span>SHEET STATUS / 未签发</span><span>FIELD ISSUE: 404</span></div><div class='ds-error-body'><div class='ds-error-code'>404</div><div><h1>这张图纸不存在。</h1><p>链接可能已经改版，或者这份图纸从未签发。回到项目图纸集，从当前事实继续。</p><p lang='en'>This sheet was not issued. Return to the project set and continue from current facts.</p><nav class='ds-error-actions' aria-label='返回入口'><a class='ds-error-link' href='/cowork-flow/'>中文主页</a><a class='ds-button-quiet' href='/cowork-flow/en/' lang='en'>English home</a></nav><div class='ds-void-stamp'><span>NOT ISSUED</span><strong>VOID</strong><small>no current revision</small></div></div></div><div class='ds-error-foot'><span>CWF–001 / 404</span><span>NO ISSUED SHEET</span><span>CHECK THE ROUTE</span></div></main>",
+      "css": ".ds-error-sheet { width: 100%; border: 2px solid var(--ink); background: var(--bg-sheet); color: var(--ink); } .ds-error-register { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.62rem 1.15rem; border-bottom: 1px solid var(--ink); background: var(--bg-recessed); color: var(--ink-soft); font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.07em; line-height: 1.45; } .ds-error-body { display: grid; grid-template-columns: minmax(0, 0.55fr) minmax(0, 1.45fr); align-items: center; gap: clamp(1.8rem, 6vw, 5rem); padding: clamp(2rem, 6vw, 4.8rem); } .ds-error-code { margin: 0; color: var(--stamp); font-family: var(--font-display); font-size: clamp(5rem, 16vw, 11.5rem); font-stretch: 84%; font-weight: 700; letter-spacing: -0.04em; line-height: 0.82; } .ds-error-body h1 { margin: 0; font-family: var(--font-display); font-size: clamp(2rem, 4vw, 3.5rem); font-stretch: 88%; font-weight: 700; letter-spacing: -0.03em; line-height: 1.02; text-wrap: balance; } .ds-error-body p { max-width: 43ch; margin: 1rem 0 0; color: var(--ink-soft); line-height: 1.82; } .ds-error-body p[lang='en'] { margin-top: 0.35rem; color: var(--muted); font-size: 0.9rem; } .ds-error-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.4rem; margin-top: 1.7rem; } .ds-error-link { display: inline-flex; min-height: 2.9rem; align-items: center; justify-content: center; gap: 0.65rem; padding: 0.72rem 1.05rem; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-contrast); font-family: var(--font-body); font-size: 0.88rem; font-weight: 650; line-height: 1.2; text-decoration: none; } .ds-error-link:hover { border-color: var(--accent-strong); background: var(--accent-strong); } .ds-error-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; } .ds-button-quiet { display: inline-flex; min-height: 2.9rem; align-items: center; justify-content: center; gap: 0.65rem; padding: 0.4rem 0; color: var(--ink); font-family: var(--font-body); font-size: 0.88rem; font-weight: 650; line-height: 1.2; text-decoration: underline; text-decoration-color: var(--stamp); text-decoration-thickness: 2px; text-underline-offset: 0.3em; } .ds-button-quiet:hover { color: var(--stamp-deep); } .ds-button-quiet:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; } .ds-void-stamp { position: relative; display: block; width: 9.8rem; margin-top: 2rem; padding: 0.52rem 0.45rem 0.45rem; border: 2px solid var(--stamp); color: var(--stamp-deep); font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; text-align: center; transform: rotate(-3deg); } .ds-void-stamp::before { content: ''; position: absolute; inset: 3px; border: 1px solid var(--stamp); pointer-events: none; } .ds-void-stamp span, .ds-void-stamp small { display: block; font-family: var(--font-mono); font-weight: 600; line-height: 1.25; } .ds-void-stamp span { font-size: 0.75rem; letter-spacing: 0.13em; } .ds-void-stamp strong { display: block; margin: 0.14rem 0 0.12rem; font-family: var(--font-display); font-size: 1.85rem; font-stretch: 86%; font-weight: 700; letter-spacing: 0.05em; line-height: 1; } .ds-void-stamp small { font-size: 0.75rem; letter-spacing: 0.01em; white-space: nowrap; } .ds-error-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem 1rem; padding: 0.62rem 1.15rem; border-top: 1px solid var(--ink); color: var(--muted); font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; line-height: 1.5; } @media (max-width: 980px) { .ds-error-body { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; } .ds-error-code { font-size: clamp(4.8rem, 18vw, 8.5rem); } } @media (max-width: 680px) { .ds-error-register { flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.58rem 1rem; } .ds-error-body { padding: 1.8rem 1rem 2rem; } .ds-error-code { font-size: clamp(4.5rem, 23vw, 6.5rem); } .ds-error-body h1 { font-size: 1.9rem; } .ds-error-foot { padding: 0.58rem 1rem; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Engineering Submittal Drawing Set",
+    "overview": "站点不是产品宣传页，而是一套正在送审的工程图纸。访客先看到一张完整图纸：图框、双线标题栏、图号、注册刻度、纸面网格和红色 PASS 章；随后沿五张阶段图纸（目标、计划、范围、实施、复核）读完一次任务的记录链。\n\n纸面采用冷调图纸白与蓝黑墨，主色只保留制图蓝；红色只给复核章、错误与关键分界，黄色只做制图荧光笔式强调。所有结构由 1px/2px 规则线、直角边界和实心命令带完成，不使用投影、圆角卡片、玻璃、发光或装饰性渐变；workflow 的 `linear-gradient` 只用来画 1px 制图网格线。\n\n因此页面的“作者感”来自可核对的工件本身：精确的文件名、阶段编号、原始 JSONL、指纹、收据字段与宿主接入表，而不是口号、指标或装饰图标。",
+    "keyCharacteristics": [
+      "工程送审图纸集：图框、标题栏、图纸编号、注册刻度。",
+      "冷调纸面：图纸白、蓝黑墨、制图蓝、复核红、制图黄。",
+      "只用规则线与色块建立层级；无圆角、无阴影、无装饰性渐变。",
+      "双字体系统：Bahnschrift/等线承担显示标题，Cascadia Mono 承担记录代码与标号。",
+      "红章是唯一高强调动作标记，旋转 -3° 至 -5°。",
+      "明暗两套主题共用同一图纸语法，暗色是夜间绘图室而非霓虹终端。"
+    ],
+    "rules": [
+      {
+        "name": "The Vellum-and-Ink Rule",
+        "body": "外层页面保持图纸白与蓝黑墨；大面积深色只出现在 workflow 制图蓝区、命令带和页脚。",
+        "section": "colors"
+      },
+      {
+        "name": "The Stamp-Only Red Rule",
+        "body": "复核红只用于 PASS 章、关键标记、错误和链接下划线，不能拿来做普通按钮底色或大面积背景。",
+        "section": "colors"
+      },
+      {
+        "name": "The Title-Block Voice Rule",
+        "body": "大标题写可验证的事实与后果，不写空泛价值词；正文优先给出工件名、命令、字段和边界。",
+        "section": "typography"
+      },
+      {
+        "name": "The Rule-Line Depth Rule",
+        "body": "层级只能由纸面色阶、规则线和实心色块建立；禁止用阴影或模糊冒充深度。",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** 用 `1px`/`2px` 实线、冷纸底色和直角图框组织层级（`--bg`、`--bg-sheet`、`--ink`）。",
+      "**Do** 让内容本身当视觉对象：文件名、命令、JSONL 字段、回执、指纹和宿主表直接排版出来。",
+      "**Do** 保留图纸标号、标题栏、双线框、注册刻度和倾斜红章作为稳定签名元素。",
+      "**Do** 在明暗主题中使用同一套图纸语法，暗色只改成夜间绘图室色值。",
+      "**Do** 把 `--stamp` 红和 `--marker` 黄留给复核与关键动作，保持正文与 focus ring 的 WCAG AA 对比度。"
+    ],
+    "donts": [
+      "**Don't** 使用圆角卡片、胶囊标签、投影、玻璃拟态、发光或渐变文字。",
+      "**Don't** 用装饰性渐变填色；workflow 的 `linear-gradient` 只允许作为 1px 制图网格线。",
+      "**Don't** 使用远程字体、远程图片、`@import` 或 `@font-face`；站点必须离线可用。",
+      "**Don't** 编造指标、客户 logo、基准或空泛的 AI 价值口号。",
+      "**Don't** 把导航、命令、宿主或回执字段藏进装饰里；无 JS 时必须能完整阅读全部内容。"
+    ]
+  }
+}
