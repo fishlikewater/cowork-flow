@@ -15,6 +15,7 @@ SCRIPTS = ROOT / "template" / ".cowork-flow" / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+from runtime.session_state import runtime_context_path, sessions_dir
 from services.lifecycle_checks import (  # noqa: E402
     LifecycleCheckRunner,
     compute_change_fingerprint,
@@ -136,6 +137,25 @@ class _StrictTaskFixture(unittest.TestCase):
         self._checker_context_id = CHECKER_CONTEXT_ID
         return CHECKER_CONTEXT_ID
 
+    def _ensure_named_checker_context(
+        self, context_id: str, *, task_dir: str | None = None
+    ) -> str:
+        service = RuntimeContextService(self.root)
+        service.initialize(
+            context_id,
+            {
+                "schema_version": 2,
+                "runtime_context_id": context_id,
+                "scope": "subagent",
+                "agent_type": "cowork-check",
+                "task_dir": task_dir or str(self.task_dir),
+                "status": "pending",
+                "dispatch_kind": "formal",
+            },
+        )
+        service.bind(context_id, f"zcode_{context_id}_session")
+        return context_id
+
     def _add_implement_entry(self, file_path: str) -> None:
         """Declare one more file in the task's scope index."""
         with (self.task_dir / "implement.jsonl").open(
@@ -214,6 +234,49 @@ class _StrictTaskFixture(unittest.TestCase):
 class ReviewReceiptGateTest(_StrictTaskFixture):
     """The completion gate over independent review receipts (strict tasks)."""
 
+    def _assert_close_required(self, context_id: str) -> None:
+        service = RuntimeContextService(self.root)
+        runner = LifecycleCheckRunner(self.root)
+        blocked = runner.complete(self.task_dir)
+        self.assertEqual(
+            ["LIFECYCLE-REVIEW-007"],
+            [issue.code for issue in blocked.issues],
+        )
+        self.assertIn(context_id, blocked.blockers[0])
+        self.assertTrue(service.close(context_id))
+        completed = runner.complete(self.task_dir)
+        self.assertFalse(completed.blocked, completed.blockers)
+
+    def _assert_alias_requires_close(self, alias: str) -> None:
+        context_id = self._ensure_named_checker_context("rtx_alias", task_dir=alias)
+        self._record_receipt(context_id=context_id)
+        self._complete_acceptance()
+        self._assert_close_required(context_id)
+        service = RuntimeContextService(self.root)
+        inventory = service.list_contexts(
+            task_dir=self.task_dir.relative_to(self.root).as_posix()
+        )
+        self.assertEqual([context_id], [item["runtime_context_id"] for item in inventory])
+
+    def _assert_status_only_close_repaired(self, *, remove_sessions: bool) -> None:
+        self._record_receipt()
+        self._complete_acceptance()
+        service = RuntimeContextService(self.root)
+        service.update(CHECKER_CONTEXT_ID, status="closed")
+        sessions = list(sessions_dir(self.root).glob("*.json"))
+        self.assertEqual(2, len(sessions))
+        if remove_sessions:
+            for path in sessions:
+                path.unlink()
+
+        self._assert_close_required(CHECKER_CONTEXT_ID)
+        self.assertTrue(service.load(CHECKER_CONTEXT_ID)["closed_at"].strip())
+        self.assertFalse(any(path.exists() for path in sessions))
+        context_path = runtime_context_path(self.root, CHECKER_CONTEXT_ID)
+        repaired = context_path.read_bytes()
+        self.assertTrue(service.close(CHECKER_CONTEXT_ID))
+        self.assertEqual(repaired, context_path.read_bytes())
+
     # -- tests ----------------------------------------------------------
 
     def test_strict_without_receipt_blocks_completion(self) -> None:
@@ -226,8 +289,75 @@ class ReviewReceiptGateTest(_StrictTaskFixture):
 
     def test_strict_passing_receipt_allows_completion(self) -> None:
         self._record_receipt()
+        RuntimeContextService(self.root).close(CHECKER_CONTEXT_ID)
 
         self.assertEqual([], self._review_issues())
+
+    def test_strict_passing_receipt_blocks_until_checker_context_closes(self) -> None:
+        self._record_receipt()
+
+        result = LifecycleCheckRunner(self.root).complete(self.task_dir)
+
+        self.assertEqual(["LIFECYCLE-REVIEW-007"], self._review_issues())
+        self.assertIn(CHECKER_CONTEXT_ID, result.blockers[0])
+
+    def test_status_change_without_close_does_not_release_checker_context(self) -> None:
+        self._record_receipt()
+        RuntimeContextService(self.root).update(
+            CHECKER_CONTEXT_ID,
+            status="success",
+        )
+
+        self.assertEqual(["LIFECYCLE-REVIEW-007"], self._review_issues())
+
+    def test_status_closed_without_close_marker_does_not_release_context(self) -> None:
+        self._record_receipt()
+        RuntimeContextService(self.root).update(
+            CHECKER_CONTEXT_ID,
+            status="closed",
+        )
+
+        self.assertEqual(["LIFECYCLE-REVIEW-007"], self._review_issues())
+
+    def test_reopened_context_cannot_reuse_a_stale_close_marker(self) -> None:
+        self._record_receipt()
+        service = RuntimeContextService(self.root)
+        self.assertTrue(service.close(CHECKER_CONTEXT_ID))
+        self.assertEqual([], self._review_issues())
+        first_marker = service.load(CHECKER_CONTEXT_ID)["closed_at"]
+
+        service.update(CHECKER_CONTEXT_ID, status="bound")
+        self.assertIsNone(service.load(CHECKER_CONTEXT_ID)["closed_at"])
+        service.update(CHECKER_CONTEXT_ID, status="closed")
+
+        reopened = service.load(CHECKER_CONTEXT_ID)
+        self.assertEqual("closed", reopened["status"])
+        self.assertIsNone(reopened["closed_at"])
+        self.assertNotEqual(first_marker, reopened["closed_at"])
+        self.assertEqual(["LIFECYCLE-REVIEW-007"], self._review_issues())
+        self.assertTrue(service.close(CHECKER_CONTEXT_ID))
+        self.assertTrue(service.load(CHECKER_CONTEXT_ID)["closed_at"].strip())
+        self.assertEqual([], self._review_issues())
+
+    def test_task_alias_with_internal_dot_requires_close(self) -> None:
+        self._assert_alias_requires_close(".cowork-flow/./tasks/demo-task")
+
+    def test_task_alias_with_parent_requires_close(self) -> None:
+        self._assert_alias_requires_close(".cowork-flow/tasks/../tasks/demo-task")
+
+    def test_absolute_task_alias_requires_close(self) -> None:
+        alias = self.task_dir / ".." / self.task_dir.name
+        self._assert_alias_requires_close(str(alias))
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows path comparison")
+    def test_windows_case_task_alias_requires_close(self) -> None:
+        self._assert_alias_requires_close(".COWORK-FLOW/TASKS/DEMO-TASK")
+
+    def test_status_only_close_repaired_and_sessions_removed(self) -> None:
+        self._assert_status_only_close_repaired(remove_sessions=False)
+
+    def test_status_only_close_repaired_even_after_sessions_removed(self) -> None:
+        self._assert_status_only_close_repaired(remove_sessions=True)
 
     def test_receipt_without_a_runtime_context_blocks_completion(self) -> None:
         # The receipt names a context that was never dispatched: appending a
@@ -246,9 +376,40 @@ class ReviewReceiptGateTest(_StrictTaskFixture):
 
         self.assertEqual([], self._review_issues())
 
-    def test_retry_pass_supersedes_an_earlier_failure(self) -> None:
+    def test_same_context_retry_does_not_replace_an_earlier_receipt(self) -> None:
         self._record_receipt(result="fail")
         self._record_receipt(result="pass")
+
+        self.assertEqual(["LIFECYCLE-REVIEW-006"], self._review_issues())
+
+    def test_independent_checker_context_can_replace_an_earlier_receipt(self) -> None:
+        self._record_receipt()
+        RuntimeContextService(self.root).close(CHECKER_CONTEXT_ID)
+        second_context = self._ensure_named_checker_context("rtx_gate_fixture_2")
+        self._record_receipt(context_id=second_context)
+        RuntimeContextService(self.root).close(second_context)
+
+        self.assertEqual([], self._review_issues())
+
+    def test_open_context_from_another_task_does_not_block_completion(self) -> None:
+        self._record_receipt()
+        RuntimeContextService(self.root).close(CHECKER_CONTEXT_ID)
+        other_task = self.root / ".cowork-flow" / "tasks" / "other-task"
+        other_task.mkdir(parents=True)
+        service = RuntimeContextService(self.root)
+        service.initialize(
+            "rtx_other_task",
+            {
+                "schema_version": 2,
+                "runtime_context_id": "rtx_other_task",
+                "scope": "subagent",
+                "agent_type": "cowork-research",
+                "task_dir": str(other_task),
+                "status": "pending",
+                "dispatch_kind": "formal",
+            },
+        )
+        service.bind("rtx_other_task", "zcode_other_task_session")
 
         self.assertEqual([], self._review_issues())
 
@@ -368,6 +529,15 @@ class ReviewReceiptGateTest(_StrictTaskFixture):
         fingerprint the gate would demand a fresh review forever.
         """
         self._record_receipt()
+        self._complete_acceptance()
+        runtime = self.root / ".cowork-flow" / ".runtime" / "subagents"
+        runtime.mkdir(parents=True, exist_ok=True)
+        (runtime / "rtx_fixture.json").write_text("{}", encoding="utf-8")
+        RuntimeContextService(self.root).close(CHECKER_CONTEXT_ID)
+
+        self.assertEqual([], self._review_issues())
+
+    def _complete_acceptance(self) -> None:
         anchor = (self.task_dir / "decision-anchor.md").read_text(encoding="utf-8")
         (self.task_dir / "decision-anchor.md").write_text(
             anchor.replace("- [ ] AC-001:", "- [x] AC-001:"), encoding="utf-8"
@@ -382,11 +552,6 @@ class ReviewReceiptGateTest(_StrictTaskFixture):
                 )
                 + "\n"
             )
-        runtime = self.root / ".cowork-flow" / ".runtime" / "subagents"
-        runtime.mkdir(parents=True, exist_ok=True)
-        (runtime / "rtx_fixture.json").write_text("{}", encoding="utf-8")
-
-        self.assertEqual([], self._review_issues())
 
     def test_dev_type_change_makes_the_receipt_stale(self) -> None:
         self._record_receipt()
@@ -410,6 +575,7 @@ class ReviewReceiptGateTest(_StrictTaskFixture):
                 )
                 + "\n"
             )
+        RuntimeContextService(self.root).close(CHECKER_CONTEXT_ID)
 
         self.assertEqual([], self._review_issues())
 
@@ -419,6 +585,7 @@ class ReviewReceiptGateTest(_StrictTaskFixture):
         (self.task_dir / "decision-anchor.md").write_text(
             anchor.replace("- [ ] AC-001:", "- [x] AC-001:"), encoding="utf-8"
         )
+        RuntimeContextService(self.root).close(CHECKER_CONTEXT_ID)
 
         self.assertEqual([], self._review_issues())
 
@@ -444,6 +611,7 @@ class ReviewReceiptGateTest(_StrictTaskFixture):
         runtime = self.root / ".cowork-flow" / ".runtime" / "subagents"
         runtime.mkdir(parents=True, exist_ok=True)
         (runtime / "rtx_fixture.json").write_text("{}", encoding="utf-8")
+        RuntimeContextService(self.root).close(CHECKER_CONTEXT_ID)
 
         self.assertEqual([], self._review_issues())
 

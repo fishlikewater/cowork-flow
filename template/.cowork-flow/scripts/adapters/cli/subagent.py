@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -49,6 +50,123 @@ ROLE_AGENT_TYPE_ALIASES = {
     "implement": "cowork-implement",
     "check": "cowork-check",
 }
+
+
+class InputPayloadError(ValueError):
+    """Raised when an explicit stdin payload is not valid for a command."""
+
+
+def _reject_nonstandard_json_constant(value: str) -> None:
+    raise ValueError(f"non-standard JSON constant {value!r}")
+
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object key")
+        result[key] = value
+    return result
+
+
+def _validate_utf8_value(value: object, path: str) -> None:
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"non-finite number at {path}")
+        return
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError as error:
+            raise ValueError(
+                f"invalid Unicode scalar value at {path} (offset {error.start})"
+            ) from error
+        return
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            _validate_utf8_value(item, f"{path}[{index}]")
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _validate_utf8_value(key, f"{path} key")
+            _validate_utf8_value(item, f"{path}.{key}")
+        return
+
+
+def _decode_json_payload(option_name: str, text: str) -> object:
+    if not text.strip():
+        raise InputPayloadError(f"{option_name} requires a non-empty JSON payload")
+    try:
+        payload = json.loads(
+            text,
+            parse_constant=_reject_nonstandard_json_constant,
+            object_pairs_hook=_reject_duplicate_json_keys,
+        )
+    except json.JSONDecodeError as error:
+        raise InputPayloadError(
+            f"{option_name} requires valid JSON at line {error.lineno}, "
+            f"column {error.colno}: {error.msg}"
+        ) from error
+    except RecursionError as error:
+        raise InputPayloadError(f"{option_name} JSON nesting is too deep") from error
+    except ValueError as error:
+        raise InputPayloadError(f"{option_name} requires strict JSON: {error}") from error
+    try:
+        _validate_utf8_value(payload, "payload")
+    except ValueError as error:
+        raise InputPayloadError(f"{option_name} contains {error}") from error
+    return payload
+
+
+def _read_json_stdin(option_name: str) -> object:
+    stream = getattr(sys.stdin, "buffer", None)
+    try:
+        raw = stream.read() if stream is not None else sys.stdin.read().encode("utf-8")
+    except OSError as error:
+        raise InputPayloadError(f"{option_name} could not read stdin: {error}") from error
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise InputPayloadError(
+            f"{option_name} requires UTF-8 input; invalid byte at offset {error.start}"
+        ) from error
+    return _decode_json_payload(option_name, text)
+
+
+def _finding_from_argument(raw: str) -> dict:
+    try:
+        item = _decode_json_payload("--finding", raw)
+    except InputPayloadError as error:
+        raise InputPayloadError(
+            f"--finding must be a strict UTF-8 JSON object: {error}"
+        ) from error
+    if not isinstance(item, dict):
+        raise InputPayloadError("--finding must be a JSON object")
+    return item
+
+
+def _findings_from_stdin() -> list[dict]:
+    payload = _read_json_stdin("--findings-stdin")
+    if not isinstance(payload, list):
+        raise InputPayloadError("--findings-stdin requires a JSON array of objects")
+    findings: list[dict] = []
+    for index, finding in enumerate(payload):
+        if not isinstance(finding, dict):
+            raise InputPayloadError(
+                f"--findings-stdin item {index} must be a JSON object"
+            )
+        findings.append(finding)
+    return findings
+
+
+def _note_from_stdin() -> str:
+    payload = _read_json_stdin("--note-stdin")
+    if not isinstance(payload, dict):
+        raise InputPayloadError("--note-stdin requires a JSON object")
+    note = payload.get("note")
+    if not isinstance(note, str) or not note.strip():
+        raise InputPayloadError("--note-stdin requires a non-empty string note")
+    return note
 
 
 def _now() -> str:
@@ -510,10 +628,16 @@ def cmd_bind(args: argparse.Namespace) -> int:
 def cmd_evidence(args: argparse.Namespace) -> int:
     repo_root = get_repo_root()
     try:
+        note = _note_from_stdin() if args.note_stdin else args.note
+    except InputPayloadError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    try:
         context = RuntimeContextService(repo_root).evidence(
             args.subagent_id,
-            note=args.note,
+            note=note,
             artifact=getattr(args, "artifact", None),
+            changed_fingerprint=getattr(args, "changed_fingerprint", None),
         )
     except RuntimeContextError as error:
         _print_runtime_error(error)
@@ -545,17 +669,14 @@ def cmd_check_review(args: argparse.Namespace) -> int:
     task_dir = Path(args.task_dir)
     if not task_dir.is_absolute():
         task_dir = repo_root / task_dir
-    findings: list[dict] = []
-    for raw in args.finding or []:
-        try:
-            item = json.loads(raw)
-        except json.JSONDecodeError:
-            print(f"Error: --finding must be a JSON object: {raw}", file=sys.stderr)
-            return 1
-        if not isinstance(item, dict):
-            print(f"Error: --finding must be a JSON object: {raw}", file=sys.stderr)
-            return 1
-        findings.append(item)
+    try:
+        if args.findings_stdin:
+            findings = _findings_from_stdin()
+        else:
+            findings = [_finding_from_argument(raw) for raw in args.finding or []]
+    except InputPayloadError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
     try:
         receipt = submit_review_receipt(
             RuntimeContextService(repo_root),
@@ -644,8 +765,11 @@ def _add_evidence_command(subparsers: argparse._SubParsersAction) -> None:
         help="Append an evidence entry to a runtime context (does not move task status)",
     )
     evidence.add_argument("subagent_id")
-    evidence.add_argument("--note", required=True)
+    note = evidence.add_mutually_exclusive_group(required=True)
+    note.add_argument("--note")
+    note.add_argument("--note-stdin", action="store_true")
     evidence.add_argument("--artifact", default=None)
+    evidence.add_argument("--changed-fingerprint", default=None)
     evidence.set_defaults(func=cmd_evidence)
 
 
@@ -677,7 +801,8 @@ def _add_check_review_command(subparsers: argparse._SubParsersAction) -> None:
         required=True,
         help="Fingerprint of the change set this review covers",
     )
-    check_review.add_argument(
+    findings = check_review.add_mutually_exclusive_group()
+    findings.add_argument(
         "--finding",
         action="append",
         default=[],
@@ -686,6 +811,11 @@ def _add_check_review_command(subparsers: argparse._SubParsersAction) -> None:
             "report keys: clause, command, negativeProof (command and "
             "negativeProof may be null for a judgment no command decides)"
         ),
+    )
+    findings.add_argument(
+        "--findings-stdin",
+        action="store_true",
+        help="Read a UTF-8 JSON array of finding objects from standard input",
     )
     check_review.set_defaults(func=cmd_check_review)
 

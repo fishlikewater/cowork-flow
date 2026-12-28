@@ -27,6 +27,7 @@ from services.review_receipt import (
     read_review_receipts,
     receipt_binding_issue,
 )
+from services.workflow_runtime import RuntimeContextService
 from services.task_context import (
     normalize_context_file_scope_entry,
     read_context_jsonl_entries,
@@ -483,7 +484,72 @@ def _review_receipt_completion_issues(
                 ),
             )
         ]
+    duplicate_issue = _duplicate_receipt_context_issue(receipts, latest)
+    if duplicate_issue is not None:
+        return [duplicate_issue]
+    open_context_issue = _open_task_context_issue(repo_root, task_dir)
+    if open_context_issue is not None:
+        return [open_context_issue]
     return []
+
+
+def _duplicate_receipt_context_issue(
+    receipts: list[dict],
+    latest: dict,
+) -> LifecycleCheckIssue | None:
+    context_id = latest.get("contextId")
+    if not isinstance(context_id, str) or not context_id.strip():
+        return None
+    normalized_id = context_id.strip()
+    count = sum(
+        isinstance(receipt.get("contextId"), str)
+        and receipt["contextId"].strip() == normalized_id
+        for receipt in receipts
+    )
+    if count < 2:
+        return None
+    return LifecycleCheckIssue(
+        code="LIFECYCLE-REVIEW-006",
+        message=(
+            f"review runtime context {normalized_id!r} recorded {count} "
+            "receipts; one bound checker context may issue only one receipt, "
+            "so dispatch an independent checker context for a new review"
+        ),
+    )
+
+
+def _open_task_context_issue(
+    repo_root: Path,
+    task_dir: Path,
+) -> LifecycleCheckIssue | None:
+    open_ids = sorted(
+        str(context.get("runtime_context_id"))
+        for context in RuntimeContextService(repo_root).list_contexts(
+            task_dir=str(task_dir),
+            open_only=False,
+        )
+        if context.get("runtime_context_id")
+        and not _runtime_context_is_closed(context)
+    )
+    if not open_ids:
+        return None
+    return LifecycleCheckIssue(
+        code="LIFECYCLE-REVIEW-007",
+        message=(
+            "task has open runtime context(s): "
+            + ", ".join(open_ids)
+            + "; close every context for this task before completing"
+        ),
+    )
+
+
+def _runtime_context_is_closed(context: dict) -> bool:
+    """Only the close operation's terminal marker proves closure."""
+    return (
+        context.get("status") == "closed"
+        and isinstance(context.get("closed_at"), str)
+        and bool(context["closed_at"].strip())
+    )
 
 
 def _review_completion_issues(

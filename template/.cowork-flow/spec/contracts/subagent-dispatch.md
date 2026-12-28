@@ -85,6 +85,16 @@ defaults to parallel dispatch. `parallelizable=false` only means there is no
 concurrent sibling context — it does not instruct the orchestrator to force
 foreground dispatch on a host whose `hostBackground` is `native` or `shim`.
 
+For an approved task, the main session uses the plan's real dependencies and
+these host facts to coordinate work. When independent implement slices are
+ready and the host safely supports background children, initialize and dispatch
+each slice in the same batch before waiting for the first result, recording
+each slice's disjoint `owned_paths`. Shared read-only inputs and one final
+integrated verification are not dependencies; shared mutable files or an
+unresolved prerequisite are. Only verified child results unlock dependent
+work. Conflicts, insufficient capability or authorization, failed binding, and
+incomplete results are reported rather than presented as parallel success.
+
 ## Binding Gate
 
 The child hook or plugin may resolve `cowork_runtime_context_id` early and bind
@@ -128,10 +138,102 @@ refuses (`REVIEW-RECEIPT-007`) when they differ. When the host offers no such
 evidence the receipt records `bindingEvidence: "declared"` instead of claiming
 a proof it does not have.
 
+Only a bound `cowork-check` can submit. A `cowork-research` attempt is refused
+with `REVIEW-RECEIPT-003` and must not add anything to `review.jsonl`.
+
+The receipt ledger is single-signature per bound checker context. The submit
+operation takes the existing cross-process state lock, re-reads the ledger,
+and refuses `REVIEW-RECEIPT-008` when that complete `contextId` already has a
+valid receipt. Both `fail` and `pass` consume the slot. A changed judgment or
+re-review after a receipt has been written must use a newly dispatched and
+independently bound checker context; an older receipt is never overwritten or
+deleted. A submission refused before any receipt is written (for example a
+stale fingerprint, `REVIEW-RECEIPT-009`, an unfinished declared research
+handoff, or an unclosed same-task research/implement context,
+`REVIEW-RECEIPT-010`) leaves the slot unused, so the same bound context may
+retry once the cause is resolved.
+
+Before writing, `subagent check-review` recomputes the current change
+fingerprint and refuses `REVIEW-RECEIPT-009` when the supplied fingerprint is
+stale; the recomputation is repeated after the ledger read and receipt
+serialization, immediately before the append, so a change made during
+validation still blocks the write. If the checker assignment lists research runtime IDs in
+`allowed_context`, every listed ID must be a bound, closed `cowork-research`
+context for this task with the terminal `closed_at` marker and non-empty
+evidence whose latest entry carries the same `changedFingerprint`; otherwise
+`REVIEW-RECEIPT-010` blocks the write. The same code also covers the rest of
+the task's work: every `cowork-research` and `cowork-implement` context of
+this task, declared in `allowed_context` or not, must already be closed with
+the close operation's `closed_at` marker, so an unfinished same-task context
+blocks submission even when the checker never named it. Setting `status` to
+`closed` without that marker is not closure. Completion re-checks every
+runtime context of the task with `LIFECYCLE-REVIEW-007`.
+An unreadable ledger or an unavailable cross-process lock fails closed with
+`REVIEW-RECEIPT-011` and does not consume the signature slot.
+
 **Ceiling:** this makes "a bound checker context exists" machine-checkable. It
 does not defend against a forged runtime record — writing
 `.cowork-flow/.runtime/**` is out of scope here and would need a signed or
 externally rooted record, which is a separate contract.
+
+## Specialist Evidence Handoff
+
+Parallel review reuses the existing runtime evidence rail; it adds no separate
+review file, receipt format, or standalone review gate. The existing receipt
+submission path enforces the declared research handoff and the same-task work
+closure with `REVIEW-RECEIPT-010`; completion re-checks every runtime context
+of the task with `LIFECYCLE-REVIEW-007`; a duplicate signature from one
+checker context is refused with `LIFECYCLE-REVIEW-006`. Runtime evidence may carry the optional
+`changedFingerprint` field. After implementation contexts are closed, the main
+session freezes the change set and records its `changeFingerprint` from
+`state <task-dir> --json`.
+
+- `cowork-research` specialists report read-only, checkable observations:
+  commands, exit codes, key raw output, file locations, counterexamples,
+  uncertainty, and covered IDs or clauses. A conclusion-only summary is not
+  enough.
+- After verifying the child's binding and return, the main session appends the
+  observations to that research context with
+  `subagent evidence <id> --note-stdin --changed-fingerprint <fp> --artifact
+  "<accessible path>"`, piping a JSON object such as
+  `{"note":"<coverage, raw observation, location>"}`. The command stores the
+  supplied note, fingerprint, time, and optional artifact reference. It does
+  not capture raw output, validate claims, or verify that the fingerprint is
+  current. Appending is allowed after the research context closes, and the
+  entries remain readable with `subagent status <id>`.
+- The assignment for the one final `cowork-check` names the research context
+  IDs, evidence locations, and frozen fingerprint through existing
+  `allowed_context` and `expected_output`. The checker reads that evidence,
+  compares the current fingerprint, and independently verifies coverage, key
+  commands, artifacts, and the current diff. Missing, conflicting, stale, or
+  fingerprint-mismatched evidence is supplemented or blocks; it is never a
+  silent pass.
+- If a fix changes the frozen version, the main session re-freezes and the
+  affected evidence is refreshed before the checker signs. Runtime evidence is
+  for specialist handoff only: task acceptance still requires the existing
+  `evidence.jsonl` records described by `evidence-completion.md`.
+
+## Structured input transport
+
+Windows callers may pass complex review data through standard input instead
+of command-line quoting:
+
+- `subagent check-review ... --findings-stdin` reads one UTF-8 JSON array of
+  finding objects. `--finding` remains available, but the two forms are
+  mutually exclusive.
+- `subagent evidence <id> --note-stdin` reads one UTF-8 JSON object with a
+  non-empty string `note`. `--note` remains available, but the two forms are
+  mutually exclusive. `--changed-fingerprint` may attach the frozen version
+  to that evidence entry.
+
+Both inputs accept a UTF-8 BOM and require strict RFC 8259 JSON: non-standard
+`NaN`, `Infinity`, and `-Infinity` constants and strings containing lone
+UTF-16 surrogates are rejected, while valid surrogate pairs decode normally.
+Empty, malformed, invalidly encoded, or wrong-shaped input returns a non-zero
+result and writes nothing on rejection, leaving no ledger entry, runtime
+change, or temporary file behind. The legacy `--finding` option applies the
+same strict JSON and Unicode checks. The error reports the input problem
+without echoing the complete payload.
 
 ## Return Acceptance And Closeout
 

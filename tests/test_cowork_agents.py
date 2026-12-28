@@ -498,3 +498,143 @@ class CoworkAgentsTest(unittest.TestCase):
 
     def test_external_codex_runner_is_not_part_of_fixed_agent_model(self) -> None:
         self.assertFalse((ROOT / "template" / ".cowork-flow" / "scripts" / "agent.py").exists())
+
+
+class ParallelReviewSkillContractTest(unittest.TestCase):
+    def test_review_skill_and_agent_require_test_intent_review(self) -> None:
+        required_markers = (
+            "test intent",
+            "shallow tests",
+            "test_intent_review",
+        )
+        paths = (
+            ROOT / "template" / "skills" / "task-review" / "SKILL.md",
+            ROOT / "template" / ".codex" / "agents" / "cowork-check.toml",
+        )
+        for path in paths:
+            text = path.read_text(encoding="utf-8")
+            for marker in required_markers:
+                self.assertIn(marker, text, f"{marker} missing from {path}")
+            self.assertEqual(
+                [1 for _ in required_markers],
+                [text.count(marker) for marker in required_markers],
+                str(path),
+            )
+        review_text = paths[0].read_text(encoding="utf-8")
+        self.assertIn("tests fail for meaningful regressions", review_text)
+        self.assertIn("cover boundary/error paths when relevant", review_text)
+
+    def test_task_review_separates_specialist_evidence_from_final_judgment(
+        self,
+    ) -> None:
+        text = (
+            ROOT / "template" / "skills" / "task-review" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        normalized = re.sub(r"\s+", " ", text)
+        required_markers = (
+            "Parallel Specialist Review",
+            "implementation contexts are closed",
+            "2-3 independent read-only review slices",
+            "two or more independent review dimensions",
+            "default to dispatching 2-3 independent read-only review slices to `cowork-research` contexts in the same batch on the frozen version before waiting for the first child",
+            "Do not let a small diff or the absence of a parallel prompt justify collecting all specialist evidence in the main session",
+            "skip specialist dispatch only when there is one narrow review dimension or the host cannot safely dispatch",
+            "record the downgrade reason",
+            "coverage IDs and paths or clauses",
+            "cowork-research",
+            "must not edit code, specs, task state, or receipts",
+            "must not create task-local review artifacts",
+            "must not call `subagent check-review`",
+            "must not spawn agents",
+            "role contract, not a filesystem lock",
+            "`git diff` and `git status --short`",
+            "actual commands, exit codes, key raw output, files with line numbers, "
+            "counterexamples, uncertainty",
+            "Only one bound `cowork-check`",
+            "original checklist",
+            "REVIEW-RECEIPT-003",
+            "must not persist any receipt entry",
+            "Votes, agent claims, or advisory review suggestions",
+        )
+        missing = [marker for marker in required_markers if marker not in normalized]
+        self.assertEqual([], missing, f"missing parallel review rules: {missing}")
+
+    def test_task_review_hands_off_frozen_runtime_evidence_and_blocks_drift(
+        self,
+    ) -> None:
+        text = (
+            ROOT / "template" / "skills" / "task-review" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        normalized = re.sub(r"\s+", " ", text)
+        required_markers = (
+            "changeFingerprint",
+            "state <task-dir> --json",
+            "subagent evidence <id>",
+            "--note-stdin --changed-fingerprint <fp>",
+            '--artifact "<accessible log or artifact path>"',
+            "subagent status <id>",
+            "may still be appended after the research context closes",
+            "does not capture full output, verify claims, or confirm that the fingerprint is current",
+            "allowed_context",
+            "expected_output",
+            "Read those existing runtime evidence entries first",
+            "independently verifies coverage, key commands, and the current diff",
+            "does not redo every trustworthy same-version specialist check from scratch",
+            "Missing items, timeouts, conflicts, mismatched fingerprints, or stale evidence",
+            "supplemental collection or an explicit block",
+            "one responsible writer",
+            "evidence matching the new fingerprint",
+            "appending runtime evidence is fingerprint-neutral",
+            "does not invalidate an already signed receipt",
+            "latest valid receipt",
+        )
+        missing = [marker for marker in required_markers if marker not in normalized]
+        self.assertEqual([], missing, f"missing frozen review handoff rules: {missing}")
+
+    def test_agent_dispatch_forbids_research_mutation_and_receipt_submission(
+        self,
+    ) -> None:
+        text = (
+            ROOT / "template" / "skills" / "agent-dispatch" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        normalized = re.sub(r"\s+", " ", text)
+        required_markers = (
+            "During review evidence collection",
+            "`cowork-research` treats the change set as read-only",
+            "never edit code, specs, task state, or receipts",
+            "never create task-local review artifacts",
+            "never call `subagent check-review`",
+            "never spawn agents",
+            "report actual commands, exit codes, key raw output, files with line "
+            "numbers, counterexamples, and uncertainty",
+            "REVIEW-RECEIPT-003",
+            "no `review.jsonl` entry",
+            "role contract, not a filesystem lock",
+            "`git diff` and `git status --short`",
+            "invalidates affected evidence on any out-of-bounds write",
+        )
+        missing = [marker for marker in required_markers if marker not in normalized]
+        self.assertEqual([], missing, f"missing research review rules: {missing}")
+
+    def test_agent_dispatch_requires_checker_to_verify_handed_off_evidence(
+        self,
+    ) -> None:
+        text = (
+            ROOT / "template" / "skills" / "agent-dispatch" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        normalized = re.sub(r"\s+", " ", text)
+        required_markers = (
+            "read the specialist runtime evidence handed off through "
+            "`allowed_context` / `expected_output`",
+            "`subagent status <id>`",
+            "Independently verify its coverage, key commands, artifacts, and the "
+            "current diff against the current `changeFingerprint`",
+            "do not redo trustworthy same-version specialist checks from scratch",
+            "do not trust only a main-session summary",
+            "Only one bound `cowork-check` signs the complete round",
+            "missing, conflicting, stale, or mismatched-fingerprint evidence must "
+            "be supplemented or block",
+            "re-frozen with affected evidence refreshed before signing",
+        )
+        missing = [marker for marker in required_markers if marker not in normalized]
+        self.assertEqual([], missing, f"missing checker handoff rules: {missing}")

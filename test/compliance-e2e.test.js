@@ -268,7 +268,7 @@ async function bindSubagent(instance, { name, role, agentType, bind = true }) {
   return context;
 }
 
-async function recordReviewReceipt(instance, name) {
+async function recordReviewReceipt(instance, name, { close = true } = {}) {
   const context = await bindSubagent(instance, {
     name,
     role: 'check',
@@ -283,6 +283,11 @@ async function recordReviewReceipt(instance, name) {
   ], { COWORK_FLOW_CONTEXT_ID: context.hostContextKey });
   assert.equal(review.status, 0, review.stderr);
   assert.match(review.stdout, /"result": "pass"/);
+  if (close) {
+    const closed = instance.run(['subagent', 'close', context.runtimeContextId]);
+    assert.equal(closed.status, 0, closed.stderr);
+  }
+  return context;
 }
 
 // The change fingerprint the completion gate compares a receipt against.
@@ -573,7 +578,13 @@ test('an installed instance runs the strict task path and refuses to complete it
   assert.match(unreviewed.stdout + unreviewed.stderr, /independent review receipt/);
   assert.equal(await taskStatus(instance, name), 'review');
 
-  await recordReviewReceipt(instance, name);
+  const checker = await recordReviewReceipt(instance, name, { close: false });
+  const openContext = instance.run(['task', 'next', instance.taskDir(name), '--run', '--intent', 'review']);
+  assert.notEqual(openContext.status, 0, openContext.stdout + openContext.stderr);
+  assert.match(openContext.stdout + openContext.stderr, /open runtime context|close every context/);
+
+  const closed = instance.run(['subagent', 'close', checker.runtimeContextId]);
+  assert.equal(closed.status, 0, closed.stderr);
   const completed = instance.run(['task', 'next', instance.taskDir(name), '--run', '--intent', 'review']);
   assert.equal(completed.status, 0, completed.stderr);
   assert.equal(await taskStatus(instance, name), 'completed');
@@ -746,6 +757,8 @@ test('an installed instance refuses a review receipt it cannot trace to a checke
   assert.notEqual(unverified.status, 0, unverified.stdout + unverified.stderr);
   assert.match(unverified.stdout + unverified.stderr, /never bound to a host session/);
   assert.equal(await taskStatus(instance, name), 'review');
+  const closedUnbound = instance.run(['subagent', 'close', unbound.runtimeContextId]);
+  assert.equal(closedUnbound.status, 0, closedUnbound.stderr);
 
   // The gate is about provenance, not about this file being left alone: the
   // very same receipt, submitted through the CLI by a bound checker, completes

@@ -12,11 +12,13 @@ review; the machine only decides provenance facts.
 from __future__ import annotations
 
 import json
+import math
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
+from infra.storage.state_store import StateStoreError
 from services.workflow_runtime import RuntimeContextService
 
 REVIEW_FILE = "review.jsonl"
@@ -60,12 +62,78 @@ def _validated_fingerprint(
             "changed fingerprint is required: the receipt must name the "
             "change set it reviewed",
         )
-    if not isinstance(findings, list):
+    if not isinstance(findings, list) or not all(
+        isinstance(finding, dict) for finding in findings
+    ):
         raise ReviewReceiptError(
             "REVIEW-RECEIPT-006",
             "findings must be a list of objects",
         )
+    try:
+        json.dumps(
+            findings,
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as error:
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-006",
+            "findings must contain only UTF-8 JSON values",
+        ) from error
     return fingerprint
+
+
+def _reject_nonstandard_constant(value: str) -> None:
+    raise ValueError(f"non-standard JSON constant {value!r}")
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object key")
+        result[key] = value
+    return result
+
+
+def _strict_json_record(line: str) -> Any:
+    """Decode one ledger line without silently accepting ambiguous JSON.
+
+    Duplicate keys could otherwise let a stored `result` be read differently
+    by different decoders, and a lone surrogate cannot be re-encoded as UTF-8.
+    Both stay visible so malformed history is skipped rather than trusted.
+    """
+    record = json.loads(
+        line,
+        parse_constant=_reject_nonstandard_constant,
+        object_pairs_hook=_reject_duplicate_keys,
+    )
+    _ensure_json_values(record, "record")
+    return record
+
+
+def _ensure_json_values(value: Any, path: str) -> None:
+    if isinstance(value, str):
+        value.encode("utf-8")
+    elif isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(f"non-finite number at {path}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            _ensure_json_values(item, f"{path}[{index}]")
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            key.encode("utf-8")
+            _ensure_json_values(item, f"{path}.{key}")
+
+
+def _was_bound(context: dict[str, Any]) -> bool:
+    return any(
+        isinstance(value, str) and value.strip()
+        for value in (
+            context.get("bound_at"),
+            context.get("bound_context_key"),
+        )
+    )
 
 
 def _load_submittable_context(
@@ -98,11 +166,12 @@ def _load_submittable_context(
             f"{context.get('task_dir')!r} != {_display(task_dir)}",
         )
     status = context.get("status")
-    if status not in SUBMITTABLE_STATUSES:
+    if status not in SUBMITTABLE_STATUSES or not _was_bound(context):
         raise ReviewReceiptError(
             "REVIEW-RECEIPT-005",
             f"runtime context status {status!r} cannot submit a review "
-            f"receipt; expected {'/'.join(SUBMITTABLE_STATUSES)}",
+            f"receipt; expected {'/'.join(SUBMITTABLE_STATUSES)} with a "
+            "host binding",
         )
     return context
 
@@ -152,24 +221,108 @@ def submit_review_receipt(
 ) -> dict[str, Any]:
     """Append one review receipt for `task_dir`, or refuse with a reason."""
     fingerprint = _validated_fingerprint(result, findings, changed_fingerprint)
-    context = _load_submittable_context(runtime_service, context_id, task_dir)
-    binding_evidence = _binding_evidence(context, context_id, session_context_key)
-
-    receipt = {
-        "schemaVersion": SCHEMA_VERSION,
-        "id": f"rr-{uuid.uuid4().hex[:12]}",
-        "result": result,
-        "findings": findings,
-        "changedFingerprint": fingerprint,
-        "submittedAt": _now(),
-        "contextId": context.get("runtime_context_id") or context_id,
-        "agentType": context.get("agent_type"),
-        "bindingEvidence": binding_evidence,
-    }
     path = Path(task_dir) / REVIEW_FILE
-    with path.open("a", encoding="utf-8", newline="\n") as handle:
-        handle.write(json.dumps(receipt, ensure_ascii=False) + "\n")
-    return receipt
+    try:
+        with runtime_service.state_store.lock(path):
+            context = _load_submittable_context(
+                runtime_service,
+                context_id,
+                task_dir,
+            )
+            binding_evidence = _binding_evidence(
+                context,
+                context_id,
+                session_context_key,
+            )
+            _validate_current_fingerprint(
+                runtime_service.repo_root,
+                task_dir,
+                fingerprint,
+            )
+            _validate_declared_research(
+                runtime_service,
+                task_dir,
+                context,
+                fingerprint,
+            )
+            _validate_task_work_closed(runtime_service, task_dir)
+            receipt = {
+                "schemaVersion": SCHEMA_VERSION,
+                "id": f"rr-{uuid.uuid4().hex[:12]}",
+                "result": result,
+                "findings": findings,
+                "changedFingerprint": fingerprint,
+                "submittedAt": _now(),
+                "contextId": context.get("runtime_context_id") or context_id,
+                "agentType": context.get("agent_type"),
+                "bindingEvidence": binding_evidence,
+            }
+            _append_unique_receipt(
+                path,
+                receipt,
+                before_write=lambda: _validate_current_fingerprint(
+                    runtime_service.repo_root,
+                    task_dir,
+                    fingerprint,
+                ),
+            )
+            return receipt
+    except StateStoreError as error:
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-011",
+            f"review ledger lock failed ({error.code}): {error.detail}",
+        ) from error
+
+
+def _append_unique_receipt(
+    path: Path,
+    receipt: dict[str, Any],
+    *,
+    before_write: Callable[[], None] | None = None,
+) -> None:
+    """Check, serialize, recheck, then append under the caller's lock.
+
+    The fingerprint recheck runs after the ledger read and serialization so
+    the last observation before the bytes hit the file is the current change
+    set. The ledger lock protects the ledger only; it cannot freeze worktree
+    files, so anything mutated after this recheck still yields a receipt whose
+    fingerprint no longer matches and is rejected by later gates.
+    """
+    try:
+        text = _read_ledger(path)
+    except (OSError, UnicodeDecodeError) as error:
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-011",
+            f"review ledger could not be read: {error}",
+        ) from error
+    context_id = str(receipt["contextId"]).strip()
+    duplicate = any(
+        isinstance(record.get("contextId"), str)
+        and record["contextId"].strip() == context_id
+        for record in _parse_receipts(text)
+    )
+    if duplicate:
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-008",
+            f"runtime context {context_id!r} already submitted a review "
+            "receipt for this task",
+        )
+    try:
+        serialized = json.dumps(
+            receipt,
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeEncodeError) as error:
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-006",
+            "review receipt must contain only UTF-8 JSON values",
+        ) from error
+    separator = b"\n" if text and not text.endswith("\n") else b""
+    if before_write is not None:
+        before_write()
+    with path.open("ab") as handle:
+        handle.write(separator + serialized + b"\n")
 
 
 def read_review_receipts(task_dir: Path) -> list[dict[str, Any]]:
@@ -177,23 +330,172 @@ def read_review_receipts(task_dir: Path) -> list[dict[str, Any]]:
 
     Bad lines and malformed records are skipped, never fatal: the gate
     blocks on missing or stale review, not on file noise."""
-    path = Path(task_dir) / REVIEW_FILE
     try:
-        text = path.read_text(encoding="utf-8")
+        text = _read_ledger(Path(task_dir) / REVIEW_FILE)
     except (OSError, UnicodeDecodeError):
         return []
+    return _parse_receipts(text)
+
+
+def _read_ledger(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+
+
+def _parse_receipts(text: str) -> list[dict[str, Any]]:
     receipts: list[dict[str, Any]] = []
-    for line in text.splitlines():
-        line = line.strip()
+    for line in text.split("\n"):
+        line = line.strip(" \t\r")
         if not line:
             continue
         try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
+            record = _strict_json_record(line)
+        except (json.JSONDecodeError, ValueError, UnicodeEncodeError, RecursionError):
             continue
         if isinstance(record, dict) and _valid_receipt(record):
             receipts.append(record)
     return receipts
+
+
+def _validate_current_fingerprint(
+    repo_root: Path,
+    task_dir: Path,
+    fingerprint: str,
+) -> None:
+    from services.lifecycle_checks import compute_change_fingerprint
+
+    current = compute_change_fingerprint(repo_root, task_dir)
+    if fingerprint != current:
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-009",
+            "changed fingerprint does not match the current task change set",
+        )
+
+
+def _require_closed(context: dict[str, Any], description: str) -> None:
+    closed_at = context.get("closed_at")
+    if (
+        context.get("status") != "closed"
+        or not isinstance(closed_at, str)
+        or not closed_at.strip()
+    ):
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-010",
+            f"{description} must be closed before review receipt submission",
+        )
+
+
+def _validate_task_work_closed(
+    runtime_service: RuntimeContextService,
+    task_dir: Path,
+) -> None:
+    contexts = runtime_service.list_contexts(
+        task_dir=str(task_dir),
+        open_only=False,
+    )
+    for context in contexts:
+        agent_type = context.get("agent_type")
+        if agent_type in ("cowork-research", "cowork-implement"):
+            context_id = context.get("runtime_context_id")
+            _require_closed(context, f"{agent_type} context {context_id!r}")
+
+
+def _validate_declared_research(
+    runtime_service: RuntimeContextService,
+    task_dir: Path,
+    checker_context: dict[str, Any],
+    fingerprint: str,
+) -> None:
+    for research_id in _declared_research_context_ids(checker_context):
+        research = runtime_service.load(research_id)
+        if not research:
+            raise ReviewReceiptError(
+                "REVIEW-RECEIPT-010",
+                f"declared research context {research_id!r} does not exist",
+            )
+        if research.get("scope") != REQUIRED_SCOPE:
+            raise ReviewReceiptError(
+                "REVIEW-RECEIPT-010",
+                f"declared research context {research_id!r} is not a "
+                "subagent context",
+            )
+        if research.get("agent_type") != "cowork-research":
+            raise ReviewReceiptError(
+                "REVIEW-RECEIPT-010",
+                f"declared research context {research_id!r} is not a "
+                "cowork-research context",
+            )
+        if not _bound_to_task(runtime_service.repo_root, research, task_dir):
+            raise ReviewReceiptError(
+                "REVIEW-RECEIPT-010",
+                f"declared research context {research_id!r} is not bound to "
+                "this task",
+            )
+        if not _was_bound(research):
+            raise ReviewReceiptError(
+                "REVIEW-RECEIPT-010",
+                f"declared research context {research_id!r} was never bound "
+                "to a host session",
+            )
+        _require_closed(research, f"declared research context {research_id!r}")
+        _validate_research_evidence(
+            research_id,
+            research.get("evidence"),
+            fingerprint,
+        )
+
+
+def _validate_research_evidence(
+    research_id: str,
+    evidence: Any,
+    fingerprint: str,
+) -> None:
+    if not isinstance(evidence, list) or not evidence:
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-010",
+            f"declared research context {research_id!r} has no evidence",
+        )
+    latest = evidence[-1]
+    if (
+        not isinstance(latest, dict)
+        or not isinstance(latest.get("note"), str)
+        or not latest["note"].strip()
+        or latest.get("changedFingerprint") != fingerprint
+    ):
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-010",
+            f"declared research context {research_id!r} has no evidence "
+            "with the current changed fingerprint",
+        )
+
+
+def _declared_research_context_ids(context: dict[str, Any]) -> list[str]:
+    assignment = context.get("assignment")
+    if not isinstance(assignment, dict):
+        return []
+    allowed = assignment.get("allowed_context")
+    if not isinstance(allowed, list):
+        allowed = assignment.get("allowedContext")
+    if not isinstance(allowed, list):
+        return []
+    context_ids: list[str] = []
+    for item in allowed:
+        if isinstance(item, str):
+            candidate = item.strip()
+        elif isinstance(item, dict):
+            candidate = ""
+            for key in ("contextId", "runtimeContextId", "id", "file"):
+                value = item.get(key)
+                if isinstance(value, str) and value.strip():
+                    candidate = value.strip()
+                    break
+        else:
+            continue
+        if candidate.startswith("rtx_") and candidate not in context_ids:
+            context_ids.append(candidate)
+    return context_ids
 
 
 def receipt_binding_issue(
@@ -233,7 +535,7 @@ def receipt_binding_issue(
         )
     if not _bound_to_task(Path(repo_root), context, task_dir):
         return f"runtime context {context_id!r} is not bound to this task"
-    if not (context.get("bound_at") or context.get("bound_context_key")):
+    if not _was_bound(context):
         return (
             f"runtime context {context_id!r} was never bound to a host "
             "session, so no checker is known to have run"

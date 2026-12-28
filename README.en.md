@@ -11,6 +11,8 @@ progress from chat history.
 
 Supports Codex, Claude Code, OpenCode, ZCode, Qoder, Kimi Code, Pi, and DeepSeek Harness.
 
+Website: [English](https://fishlikewater.github.io/cowork-flow/en/) · [中文](https://fishlikewater.github.io/cowork-flow/)
+
 ## What it solves
 
 - Keeps requirements, decisions, plans, and the allowed change scope inside the project.

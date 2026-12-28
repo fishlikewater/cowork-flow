@@ -290,21 +290,20 @@ class RuntimeContextService:
             return True
         return Path(raw).is_absolute()
 
-    def _normalized_task_dir(self, value: str) -> str:
-        """One task, one key: `--execution-task-dir` may arrive absolute."""
+    def _normalized_task_dir(self, value: str) -> Path | None:
+        """Compare resolved paths with native case rules, as receipt binding does."""
         raw = value.strip().replace("\\", "/")
-        if self._task_dir_is_absolute(raw):
-            try:
-                return normalize_relative_path(
-                    str(
-                        Path(raw)
-                        .resolve()
-                        .relative_to(self.repo_root.resolve())
-                    )
-                )
-            except ValueError:
-                return normalize_relative_path(raw)
-        return normalize_relative_path(raw)
+        if not raw:
+            return None
+        candidate = (
+            Path(raw)
+            if self._task_dir_is_absolute(raw)
+            else self.repo_root / raw
+        )
+        try:
+            return candidate.resolve()
+        except (OSError, RuntimeError, ValueError):
+            return None
 
     @staticmethod
     def _owned_paths(context: dict) -> list[str]:
@@ -326,6 +325,8 @@ class RuntimeContextService:
     ) -> list[dict]:
         """Subagent runtime contexts for inventory views (read-only)."""
         wanted = self._normalized_task_dir(task_dir) if task_dir else None
+        if task_dir and wanted is None:
+            return []
         contexts: list[dict] = []
         for context in iter_subagent_contexts(self.repo_root):
             if open_only and context.get("status") == "closed":
@@ -351,6 +352,9 @@ class RuntimeContextService:
             return None
         context = dict(snapshot.data)
         context["status"] = status
+        # Only `close()` may leave a terminal marker. A status-only write of
+        # `closed` must not resurrect a stale marker from a previous lifecycle.
+        context["closed_at"] = None
         context["updated_at"] = self._now()
         if note:
             context["note"] = note
@@ -380,6 +384,7 @@ class RuntimeContextService:
         *,
         note: str,
         artifact: str | None = None,
+        changed_fingerprint: str | None = None,
     ) -> dict | None:
         """Append an evidence entry to the runtime context (stage 2: the
         evidence rail advances independently of the task status machine).
@@ -393,10 +398,13 @@ class RuntimeContextService:
         context = dict(snapshot.data)
         entries = context.get("evidence")
         entries = list(entries) if isinstance(entries, list) else []
-        entry: dict = {"note": note, "at": self._now()}
-        if artifact and artifact.strip():
-            entry["artifact"] = artifact.strip()
-        entries.append(entry)
+        entries.append(
+            self._evidence_entry(
+                note=note,
+                artifact=artifact,
+                changed_fingerprint=changed_fingerprint,
+            )
+        )
         context["evidence"] = entries
         context["updated_at"] = self._now()
         operation_id = self._operation_id(
@@ -418,6 +426,20 @@ class RuntimeContextService:
                 error.detail,
             ) from error
         return context
+
+    def _evidence_entry(
+        self,
+        *,
+        note: str,
+        artifact: str | None,
+        changed_fingerprint: str | None,
+    ) -> dict:
+        entry: dict = {"note": note, "at": self._now()}
+        if artifact and artifact.strip():
+            entry["artifact"] = artifact.strip()
+        if changed_fingerprint and changed_fingerprint.strip():
+            entry["changedFingerprint"] = changed_fingerprint.strip()
+        return entry
 
     def bind(
         self,
@@ -467,6 +489,7 @@ class RuntimeContextService:
 
         updated = dict(context)
         updated["status"] = "bound"
+        updated["closed_at"] = None
         updated["bound_context_key"] = host_context_key
         if not updated.get("bound_at"):
             updated["bound_at"] = now
@@ -509,16 +532,14 @@ class RuntimeContextService:
         # A repeated close is a no-op only once its writes hold:
         # session files restored by hand (or a manual rollback)
         # still need removing.
-        if context.get("status") == "closed" and not any(
-            path.is_file() for path in session_paths
-        ):
+        closed_at = self._close_marker(context)
+        if closed_at and not any(path.is_file() for path in session_paths):
             return True
 
         updated = dict(context)
-        if context.get("status") != "closed":
-            updated["status"] = "closed"
-            updated["closed_at"] = self._now()
-        updated["last_seen_at"] = updated.get("closed_at") or self._now()
+        updated["status"] = "closed"
+        updated["closed_at"] = closed_at or self._now()
+        updated["last_seen_at"] = updated["closed_at"]
 
         unit = self._unit(
             self._operation_id("close", runtime_context_id),
@@ -534,6 +555,22 @@ class RuntimeContextService:
         self.recover()
         path = runtime_context_path(self.repo_root, runtime_context_id)
         snapshot = self._load_path(path)
+        updated = dict(context)
+        # A whole-record write cannot mint a close marker, and it cannot
+        # carry one across a reopen. The marker survives only when the
+        # stored record was already closed with this exact marker and the
+        # replacement stays closed, mirroring the idempotent close().
+        previous = snapshot.data if snapshot.exists else {}
+        marker = updated.get("closed_at")
+        keeps_close = (
+            updated.get("status") == "closed"
+            and previous.get("status") == "closed"
+            and isinstance(marker, str)
+            and bool(marker.strip())
+            and marker == previous.get("closed_at")
+        )
+        if not keeps_close:
+            updated["closed_at"] = None
         operation_id = self._operation_id(
             "replace",
             runtime_context_id,
@@ -542,7 +579,7 @@ class RuntimeContextService:
         try:
             self.state_store.replace(
                 path,
-                context,
+                updated,
                 expected_revision=snapshot.revision,
                 operation_id=operation_id,
             )
@@ -551,7 +588,7 @@ class RuntimeContextService:
                 "RUNTIME-SAVE-001",
                 error.detail,
             ) from error
-        return dict(context)
+        return dict(updated)
 
     def _load(self, runtime_context_id: str):
         return self._load_path(
@@ -565,6 +602,17 @@ class RuntimeContextService:
             and context.get("status") == "bound"
             and self._session_path(host_context_key).is_file()
         )
+
+    @staticmethod
+    def _close_marker(context: dict) -> str | None:
+        marker = context.get("closed_at")
+        if (
+            context.get("status") == "closed"
+            and isinstance(marker, str)
+            and marker.strip()
+        ):
+            return marker
+        return None
 
     def _load_path(self, path: Path):
         try:

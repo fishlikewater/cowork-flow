@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>cowork-flow — 让任务有迹可循的 AI 协作流程</title>
+  <meta name="description" content="cowork-flow 把目标、计划、改动范围与复核凭据留在项目里。换会话、换宿主或换协作者，下一次开始都从同一份事实出发。">
+  <link rel="canonical" href="https://fishlikewater.github.io/cowork-flow/">
+  <link rel="alternate" hreflang="zh-CN" href="https://fishlikewater.github.io/cowork-flow/">
+  <link rel="alternate" hreflang="en" href="https://fishlikewater.github.io/cowork-flow/en/">
+  <link rel="alternate" hreflang="x-default" href="https://fishlikewater.github.io/cowork-flow/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="cowork-flow — 让任务有迹可循的 AI 协作流程">
+  <meta property="og:description" content="把目标、计划、改动范围与复核凭据留在项目里。">
+  <meta property="og:url" content="https://fishlikewater.github.io/cowork-flow/">
+  <meta property="og:image" content="https://fishlikewater.github.io/cowork-flow/assets/og-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#0f1d18">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <script>
+    document.documentElement.classList.add('has-js');
+    try {
+      const saved = localStorage.getItem('cwf-theme');
+      if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+    } catch (_) {
+      // Theme storage is optional; CSS still follows prefers-color-scheme.
+    }
+  </script>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header" data-site-header>
+    <div class="shell header-inner">
+      <a class="brand" href="./" aria-label="cowork-flow 首页">
+        <img src="assets/mark.svg" alt="" width="26" height="26">
+        <span>cowork<span class="brand-slash">/</span>flow</span>
+      </a>
+
+      <nav class="primary-nav" id="primary-nav" aria-label="主导航">
+        <a href="#why">为什么</a>
+        <a href="#workflow">任务路线</a>
+        <a href="#facts">项目事实</a>
+        <a href="#hosts">宿主</a>
+        <a href="#start">开始</a>
+      </nav>
+
+      <div class="header-tools">
+        <a class="lang-switch" href="en/" hreflang="en" lang="en" aria-label="Switch to English">EN</a>
+        <button class="icon-button" type="button" data-theme-toggle aria-label="切换浅色或深色主题" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.5"></circle>
+            <path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor" stroke="none"></path>
+          </svg>
+        </button>
+        <button class="menu-toggle" type="button" data-nav-toggle aria-controls="primary-nav" aria-expanded="false" aria-label="打开导航">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="shell hero-grid">
+        <div class="hero-copy">
+          <h1 id="hero-title">让任务<br><span class="hero-em">有迹可循</span>，<br>让协作<br>放手发生。</h1>
+          <p class="hero-summary">cowork-flow 把目标、计划、改动范围与复核凭据留在项目里。无论换会话、换宿主还是换协作者，下一次开始都从同一份事实出发。</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#start">
+              安装并开始
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 10h12M11 5l5 5-5 5"></path>
+              </svg>
+            </a>
+            <a class="text-link" href="#workflow">沿着任务路线走一遍</a>
+          </div>
+          <ul class="hero-notes" aria-label="运行前提与许可证">
+            <li><code>Node.js 20+</code></li>
+            <li><code>Python 3.10+</code></li>
+            <li><code>MIT 开源</code></li>
+          </ul>
+        </div>
+
+        <div class="hero-art" aria-label="从一句需求到可追踪的任务事实">
+          <svg class="route-canvas" viewBox="0 0 520 560" aria-hidden="true">
+            <defs>
+              <pattern id="hero-dots" width="26" height="26" patternUnits="userSpaceOnUse">
+                <circle cx="2" cy="2" r="1.15" fill="currentColor"></circle>
+              </pattern>
+            </defs>
+            <rect class="route-grid" width="520" height="560"></rect>
+            <path class="route-ghost" d="M12 526 H202 V382 H356 V216 H508"></path>
+            <path class="route-path" pathLength="1" d="M34 490 H172 V346 H326 V180 H492"></path>
+            <circle class="route-node" cx="34" cy="490" r="10"></circle>
+            <circle class="route-node" cx="172" cy="490" r="10"></circle>
+            <circle class="route-node" cx="172" cy="346" r="10"></circle>
+            <circle class="route-node" cx="326" cy="346" r="10"></circle>
+            <circle class="route-node" cx="326" cy="180" r="10"></circle>
+            <circle class="route-node" cx="492" cy="180" r="10"></circle>
+          </svg>
+
+          <div class="prompt-card">
+            <div class="prompt-bar">
+              <span>当前会话</span>
+              <span>cowork-flow</span>
+            </div>
+            <p class="prompt-label">你只需要说出目标</p>
+            <blockquote>“请用 cowork-flow 完成订单列表按状态筛选。先把目标、计划和改动范围写清楚，确认后再改代码。”</blockquote>
+            <p class="prompt-response">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span>任务锚点与下一步已写入项目，换一个会话也能继续。</span>
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="why" aria-labelledby="why-title">
+      <div class="shell why-grid">
+        <div>
+          <h2 id="why-title">聊天会结束，<br>项目事实不会。</h2>
+        </div>
+        <div class="why-copy">
+          <p>AI 不缺写代码的能力。真正容易丢失的，是这件事做到哪了、哪些文件能动、凭什么算做完。</p>
+          <p>cowork-flow 不换掉你的编辑器、宿主或技术栈，只在项目里加一层可读、可写、可核对的协作约定。每次开始之前，助手先从项目读取当前状态，而不是从聊天记忆里猜测。</p>
+          <div class="compare" aria-label="聊天记录与项目事实的差别">
+            <div class="compare-row">
+              <strong>聊天记录</strong>
+              <p>会话结束后就散了。新窗口、新宿主、新协作者，只能重新拼回上下文。</p>
+            </div>
+            <div class="compare-row">
+              <strong>聊天记录</strong>
+              <p>一句“顺手改一下”就可能越过范围，等提交时才发现动了不该动的文件。</p>
+            </div>
+            <div class="compare-row is-project">
+              <strong>项目事实</strong>
+              <p>目标、决定、计划和下一步都在仓库里，任何一个会话都能从同一处继续。</p>
+            </div>
+            <div class="compare-row is-project">
+              <strong>项目事实</strong>
+              <p>改动范围被声明，验收有证据，复核回执绑定到当前变更指纹。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section workflow" id="workflow" aria-labelledby="workflow-title">
+      <div class="shell">
+        <div class="section-head">
+          <h2 id="workflow-title">一条路线，<br>从目标走到凭据。</h2>
+          <p class="section-intro">流程不是多一层审批，而是把每一步变成项目里可验证的事实。下面五站，就是一次任务真正留下的东西。</p>
+        </div>
+
+        <div class="route-shell" data-route-shell>
+          <div class="route-tabs" role="tablist" aria-label="任务路线阶段">
+            <button class="route-tab" type="button" role="tab" id="route-tab-1" aria-controls="route-panel-1" aria-selected="true" tabindex="0">
+              <span class="route-tab-index">01</span>
+              <span>
+                <span class="route-tab-label">目标</span>
+                <span class="route-tab-file">decision-anchor.md</span>
+              </span>
+            </button>
+            <button class="route-tab" type="button" role="tab" id="route-tab-2" aria-controls="route-panel-2" aria-selected="false" tabindex="-1">
+              <span class="route-tab-index">02</span>
+              <span>
+                <span class="route-tab-label">计划</span>
+                <span class="route-tab-file">plan.md</span>
+              </span>
+            </button>
+            <button class="route-tab" type="button" role="tab" id="route-tab-3" aria-controls="route-panel-3" aria-selected="false" tabindex="-1">
+              <span class="route-tab-index">03</span>
+              <span>
+                <span class="route-tab-label">范围</span>
+                <span class="route-tab-file">implement.jsonl</span>
+              </span>
+            </button>
+            <button class="route-tab" type="button" role="tab" id="route-tab-4" aria-controls="route-panel-4" aria-selected="false" tabindex="-1">
+              <span class="route-tab-index">04</span>
+              <span>
+                <span class="route-tab-label">实施</span>
+                <span class="route-tab-file">owned paths</span>
+              </span>
+            </button>
+            <button class="route-tab" type="button" role="tab" id="route-tab-5" aria-controls="route-panel-5" aria-selected="false" tabindex="-1">
+              <span class="route-tab-index">05</span>
+              <span>
+                <span class="route-tab-label">复核</span>
+                <span class="route-tab-file">review.jsonl</span>
+              </span>
+            </button>
+          </div>
+
+          <div class="route-panels">
+            <article class="route-panel" id="route-panel-1" role="tabpanel" aria-labelledby="route-tab-1" tabindex="0">
+              <div class="route-panel-copy">
+                <h3>先把“做完”写清楚。</h3>
+                <p>开工前确定目标与可验证的验收标准。后续实现、证据与复核都围绕这份锚点，而不是聊天里的最新一句。</p>
+              </div>
+              <div class="artifact">
+                <div class="artifact-head">
+                  <span>锚点结构示意</span>
+                  <span class="artifact-path">.cowork-flow/tasks/…/decision-anchor.md</span>
+                </div>
+                <pre><code><span class="tok-dim">## 目标</span>
+让订单列表可以按状态筛选。
+
+<span class="tok-dim">## 验收标准</span>
+- <span class="tok-accent">AC-001</span>: 选择状态后只显示对应订单
+- <span class="tok-accent">AC-002</span>: 筛选条件写入查询参数</code></pre>
+              </div>
+            </article>
+
+            <article class="route-panel" id="route-panel-2" role="tabpanel" aria-labelledby="route-tab-2" tabindex="0">
+              <div class="route-panel-copy">
+                <h3>先规划，再派发。</h3>
+                <p>把独立问题并行交给研究代理，把实现拆成互不重叠的写集。计划写清依赖、文件边界与验证方式，确认之后才进入实现。</p>
+              </div>
+              <div class="artifact">
+                <div class="artifact-head">
+                  <span>计划结构示意</span>
+                  <span class="artifact-path">.cowork-flow/plans/…md</span>
+                </div>
+                <pre><code><span class="tok-key">### 任务 1</span>：筛选状态与查询参数
+<span class="tok-dim">**文件边界**</span>
+- Modify: <span class="tok-value">src/orders/filter.js</span>
+
+<span class="tok-dim">**派发决策**</span>
+- 结论：派发实现
+- 切片：<span class="tok-accent">state-param</span> / <span class="tok-accent">list-filter</span>
+- 验证：独立切片，不共享写入路径</code></pre>
+              </div>
+            </article>
+
+            <article class="route-panel" id="route-panel-3" role="tabpanel" aria-labelledby="route-tab-3" tabindex="0">
+              <div class="route-panel-copy">
+                <h3>让改动有边界。</h3>
+                <p>允许修改的文件、继承基线与计划绑定在一起。范围之外的变化会在门禁和工作流里露出来，而不是等到提交时才发现。</p>
+              </div>
+              <div class="artifact">
+                <div class="artifact-head">
+                  <span>范围结构示意</span>
+                  <span class="artifact-path">.cowork-flow/tasks/…/implement.jsonl</span>
+                </div>
+                <pre><code>{<span class="tok-key">"type"</span>:<span class="tok-value">"file"</span>,<span class="tok-key">"file"</span>:<span class="tok-value">"src/orders/filter.js"</span>,<span class="tok-key">"reason"</span>:<span class="tok-value">"筛选状态计算"</span>}
+{<span class="tok-key">"type"</span>:<span class="tok-value">"planned-file"</span>,<span class="tok-key">"file"</span>:<span class="tok-value">"tests/orders-filter.test.js"</span>,<span class="tok-key">"reason"</span>:<span class="tok-value">"覆盖查询参数"</span>}</code></pre>
+              </div>
+            </article>
+
+            <article class="route-panel" id="route-panel-4" role="tabpanel" aria-labelledby="route-tab-4" tabindex="0">
+              <div class="route-panel-copy">
+                <h3>并行，但各有写集。</h3>
+                <p>有权限且确实独立时，主会话在首次等待前派出实现切片。只有共享最终验证不构成依赖；路径冲突或能力不足时串行执行，并写明降级理由。</p>
+              </div>
+              <div class="artifact">
+                <div class="artifact-head">
+                  <span>切片结构示意</span>
+                  <span class="artifact-path">.cowork-flow/.runtime/subagents/…json</span>
+                </div>
+                <pre><code><span class="tok-key">role</span>: cowork-implement
+<span class="tok-key">slice</span>: list-filter
+<span class="tok-key">owned_paths</span>:
+  - <span class="tok-value">src/orders/filter.js</span>
+  - <span class="tok-value">tests/orders-filter.test.js</span>
+<span class="tok-key">status</span>: <span class="tok-accent">in_progress</span></code></pre>
+              </div>
+            </article>
+
+            <article class="route-panel" id="route-panel-5" role="tabpanel" aria-labelledby="route-tab-5" tabindex="0">
+              <div class="route-panel-copy">
+                <h3>独立复核，只签发一次。</h3>
+                <p>专项研究先并行取证，唯一绑定的 checker 对完整变更签发回执。代码再改，指纹就会变化，旧回执自动失效；缺失或过期证据不能换来过关门禁。</p>
+              </div>
+              <div class="artifact">
+                <div class="artifact-head">
+                  <span>回执结构示意</span>
+                  <span class="artifact-path">.cowork-flow/tasks/…/review.jsonl</span>
+                </div>
+                <pre><code>{<span class="tok-key">"id"</span>:<span class="tok-value">"rr-…"</span>,<span class="tok-key">"result"</span>:<span class="tok-value">"pass"</span>,<span class="tok-key">"findings"</span>:[],<span class="tok-key">"changedFingerprint"</span>:<span class="tok-value">"…"</span>,<span class="tok-key">"contextId"</span>:<span class="tok-value">"rtx_…"</span>}</code></pre>
+                <p class="artifact-note">回执绑定到这一次变更；改动后必须重新复核。</p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="facts" aria-labelledby="facts-title">
+      <div class="shell">
+        <h2 id="facts-title">留给下一个会话的，是事实。</h2>
+        <p class="section-intro">不把进度困在聊天记录里，也不让“我以为是这样的”成为下一步的起点。</p>
+        <div class="facts-grid">
+          <div class="file-panel">
+            <div class="file-panel-bar">
+              <span>项目内的事实结构</span>
+              <span class="status-pill">跨会话可读</span>
+            </div>
+            <pre class="file-tree"><span class="tree-root">.cowork-flow/</span>
+├── <span class="tree-folder">tasks/</span>
+│   └── 12-28-orders-filter/
+│       ├── <span class="tree-file">decision-anchor.md</span> <span class="tree-note"># 目标与 AC</span>
+│       ├── <span class="tree-file">implement.jsonl</span> <span class="tree-note"># 文件边界</span>
+│       ├── <span class="tree-file">evidence.jsonl</span> <span class="tree-note"># 验收证据</span>
+│       └── <span class="tree-file">review.jsonl</span> <span class="tree-note"># 复核回执</span>
+├── <span class="tree-folder">plans/</span>
+│   └── 2026-12-28-orders-filter.md
+├── <span class="tree-folder">spec/</span>
+│   └── contracts/ · runtime/ · schemas/
+└── <span class="tree-file">run</span> <span class="tree-note"># 项目内入口</span></pre>
+          </div>
+          <div class="facts-copy">
+            <div class="fact-row">
+              <span class="fact-marker" aria-hidden="true">1</span>
+              <div>
+                <h3>目标不会随上下文漂移</h3>
+                <p>每一次任务路由都先读当前任务，再把下一步交回给助手。新会话不是从“刚才说到哪”开始。</p>
+              </div>
+            </div>
+            <div class="fact-row">
+              <span class="fact-marker" aria-hidden="true">2</span>
+              <div>
+                <h3>改动范围可以被检查</h3>
+                <p>计划绑定、文件白名单与分支租约让真实改动与承诺范围保持一致，也保护已有配置和项目自有规则。</p>
+              </div>
+            </div>
+            <div class="fact-row">
+              <span class="fact-marker" aria-hidden="true">3</span>
+              <div>
+                <h3>复核结论绑定到实际差异</h3>
+                <p>验收证据逐项登记，独立复核记录指纹。变更之后旧回执失效，让“检查过了”始终指代当前版本。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="receipt" aria-label="复核回执字段示意">
+          <p class="receipt-label">复核回执 · 字段示意</p>
+          <div class="receipt-item">
+            <span>result</span>
+            <strong>pass</strong>
+          </div>
+          <div class="receipt-item">
+            <span>findings</span>
+            <code>[]</code>
+          </div>
+          <div class="receipt-item">
+            <span>changedFingerprint</span>
+            <code>…当前变更集摘要…</code>
+          </div>
+          <div class="receipt-item">
+            <span>contextId</span>
+            <code>rtx_… 唯一绑定上下文…</code>
+          </div>
+          <div class="receipt-item">
+            <span>agentType</span>
+            <code>cowork-check</code>
+          </div>
+          <div class="receipt-item">
+            <span>bindingEvidence</span>
+            <code>declared</code>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section hosts" id="hosts" aria-labelledby="hosts-title">
+      <div class="shell hosts-layout">
+        <div>
+          <h2 id="hosts-title">不换编辑器，<br>也不换宿主。</h2>
+          <p class="section-intro">同一套项目协作约定，接到你已经在用的 AI 编码宿主。任务状态属于项目，不属于某一家工具。</p>
+        </div>
+        <div>
+          <ul class="host-list" aria-label="支持的宿主">
+            <li><span class="host-name">Codex</span><span class="host-type">初始化即用</span></li>
+            <li><span class="host-name">Claude Code</span><span class="host-type">初始化即用</span></li>
+            <li><span class="host-name">OpenCode</span><span class="host-type">初始化即用</span></li>
+            <li><span class="host-name">ZCode</span><span class="host-type">机器级组件</span></li>
+            <li><span class="host-name">Qoder</span><span class="host-type">机器级组件</span></li>
+            <li><span class="host-name">Kimi Code</span><span class="host-type">机器级组件</span></li>
+            <li><span class="host-name">DeepSeek Harness</span><span class="host-type">机器级组件</span></li>
+            <li><span class="host-name">Pi</span><span class="host-type">机器级组件</span></li>
+          </ul>
+          <p class="host-note">ZCode、Qoder、Kimi Code、DeepSeek Harness 与 Pi 通过 <code>cwf host add &lt;host&gt;</code> 安装机器级组件；具体重启与升级说明见宿主接入文档。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section start" id="start" aria-labelledby="start-title">
+      <div class="shell start-grid">
+        <div class="start-copy">
+          <h2 id="start-title">把流程放回<br>项目里。</h2>
+          <p class="section-intro">从一个真实任务开始。初始化只添加协作约定与对应文件，不会改写业务代码，也不会替换你已有的任务系统之外的工程结构。</p>
+          <div class="resource-links">
+            <a href="https://github.com/fishlikewater/cowork-flow">GitHub 仓库</a>
+            <a href="https://github.com/fishlikewater/cowork-flow/blob/main/docs/index.md">中文文档</a>
+            <a href="https://www.npmjs.com/package/cowork-flow">npm 包</a>
+            <a href="https://github.com/fishlikewater/cowork-flow/blob/main/CHANGELOG.md">更新日志</a>
+          </div>
+        </div>
+
+        <div class="steps">
+          <div class="step">
+            <h3>安装 CLI</h3>
+            <p>需要 Node.js 20 或更高版本；项目运行时还需要 Python 3.10 或更高版本。</p>
+            <div class="command">
+              <pre><code id="cmd-install">npm install -g cowork-flow</code></pre>
+              <button class="copy-button" type="button" data-copy-target="cmd-install" data-copied-label="已复制" data-copy-error-label="复制失败，请手动选择">复制</button>
+            </div>
+          </div>
+          <div class="step">
+            <h3>初始化项目</h3>
+            <p>先用 <code>--dry-run</code> 预览将写入的文件，确认后再应用。</p>
+            <div class="command">
+              <pre><code id="cmd-init"><span class="cmd-word">cwf</span> <span class="cmd-word">project</span> <span class="cmd-word">init</span> <span class="cmd-word">--host</span> <span class="cmd-word">codex</span> <span class="cmd-word">--developer</span> <span class="cmd-word">alice</span> <span class="cmd-word">--dry-run</span>
+<span class="cmd-word">cwf</span> <span class="cmd-word">project</span> <span class="cmd-word">init</span> <span class="cmd-word">--host</span> <span class="cmd-word">codex</span> <span class="cmd-word">--developer</span> <span class="cmd-word">alice</span></code></pre>
+              <button class="copy-button" type="button" data-copy-target="cmd-init" data-copied-label="已复制" data-copy-error-label="复制失败，请手动选择">复制</button>
+            </div>
+          </div>
+          <div class="step">
+            <h3>回到宿主开始</h3>
+            <p>打开项目并新开会话，直接描述目标；也可以先查看当前下一步。</p>
+            <div class="command">
+              <pre><code id="cmd-next">./.cowork-flow/run task next</code></pre>
+              <button class="copy-button" type="button" data-copy-target="cmd-next" data-copied-label="已复制" data-copy-error-label="复制失败，请手动选择">复制</button>
+            </div>
+          </div>
+          <p class="copy-status" data-copy-status aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <a class="footer-brand" href="./" aria-label="cowork-flow 首页">
+        <img src="assets/mark.svg" alt="" width="20" height="20">
+        <span>cowork-flow · 项目内的 AI 协作流程</span>
+      </a>
+      <nav class="footer-links" aria-label="页脚链接">
+        <a href="https://github.com/fishlikewater/cowork-flow/blob/main/README.md">README</a>
+        <a href="https://github.com/fishlikewater/cowork-flow/blob/main/docs/hosts.md">宿主接入</a>
+        <a href="https://github.com/fishlikewater/cowork-flow/blob/main/docs/architecture.md">架构</a>
+        <a href="https://github.com/fishlikewater/cowork-flow/blob/main/LICENSE">MIT License</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="assets/site.js" defer></script>
+</body>
+</html>

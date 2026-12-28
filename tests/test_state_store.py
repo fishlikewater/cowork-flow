@@ -217,6 +217,41 @@ class StateStoreTest(unittest.TestCase):
                 path.read_text(encoding="utf-8"),
             )
 
+    def test_atomic_write_rejects_nonstandard_json_without_temp_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "state.json"
+            store = self.StateStore()
+
+            for invalid in ({"value": float("nan")}, {"value": float("inf")}):
+                with self.subTest(invalid=repr(invalid)):
+                    with self.assertRaises(self.StateStoreError) as captured:
+                        store.replace(
+                            path,
+                            invalid,
+                            expected_revision=0,
+                            operation_id="op-invalid-json",
+                        )
+                    self.assertEqual("STATE-SAVE-001", captured.exception.code)
+                    self.assertFalse(path.exists())
+                    self.assertEqual([], list(Path(temp_dir).rglob("*.tmp")))
+
+    def test_atomic_write_rejects_lone_surrogate_without_temp_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "state.json"
+            store = self.StateStore()
+
+            with self.assertRaises(self.StateStoreError) as captured:
+                store.replace(
+                    path,
+                    {"value": "\ud800"},
+                    expected_revision=0,
+                    operation_id="op-invalid-unicode",
+                )
+
+            self.assertEqual("STATE-SAVE-001", captured.exception.code)
+            self.assertFalse(path.exists())
+            self.assertEqual([], list(Path(temp_dir).rglob("*.tmp")))
+
     def test_atomic_write_retries_transient_permission_error(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "state.json"
@@ -252,7 +287,7 @@ class StateStoreTest(unittest.TestCase):
             path = Path(temp_dir) / "state.json"
             store = self.StateStore()
 
-            with store._lock(path):
+            with store.lock(path):
                 lock_path = path.with_name(f"{path.name}.lock")
                 payload = json.loads(lock_path.read_text(encoding="utf-8"))
                 info = store.inspect_lock(path)
@@ -263,6 +298,30 @@ class StateStoreTest(unittest.TestCase):
                 self.assertEqual("active", info.status)
                 self.assertTrue(info.owner_available)
                 self.assertEqual(path, info.target)
+
+    def test_private_lock_compatibility_still_uses_public_lock(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "state.json"
+            store = self.StateStore()
+
+            with store._lock(path):
+                self.assertTrue(store.lock_path_for(path).exists())
+
+            self.assertFalse(store.lock_path_for(path).exists())
+
+    def test_public_lock_times_out_while_another_holder_is_active(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "state.json"
+            holder = self.StateStore()
+            waiter = self.StateStore(lock_timeout_seconds=0.02, lock_poll_seconds=0.001)
+
+            with holder.lock(path):
+                with self.assertRaises(self.StateStoreError) as captured:
+                    with waiter.lock(path):
+                        pass
+
+            self.assertEqual("STATE-LOCK-001", captured.exception.code)
+            self.assertFalse(holder.lock_path_for(path).exists())
 
     def test_legacy_empty_lock_remains_valid_and_times_out(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

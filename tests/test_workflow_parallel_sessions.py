@@ -164,25 +164,6 @@ class WorkflowParallelSessionsTest(unittest.TestCase):
                 set(re.findall(r"\[workflow-state:([a-z_]+)\]", text)),
             )
 
-    def test_brainstorming_skill_owns_clarification_gate(self) -> None:
-        required_markers = (
-            "active clarification gate",
-            "goal, non-goals, assumptions, scope boundary, success criteria",
-            "Acceptance criteria",
-            "Open questions, risks, or blockers",
-            "Hand off to `task-planning`",
-        )
-        path = ROOT / "template" / "skills" / "brainstorming" / "SKILL.md"
-        skill_text = path.read_text(encoding="utf-8")
-        for marker in required_markers:
-            self.assertIn(marker, skill_text, f"{marker} missing from {path}")
-        self.assertNotIn("workflow.md", skill_text)
-        self.assertEqual(1, skill_text.count("active clarification gate"))
-        self.assertGreater(
-            skill_text.index("Hand off to `task-planning`"),
-            skill_text.index("active clarification gate"),
-        )
-
     def test_workflow_requires_runtime_context_dispatch_gate(self) -> None:
         required_markers = (
             "Runtime-context subagent dispatch",
@@ -485,25 +466,6 @@ class WorkflowParallelSessionsTest(unittest.TestCase):
             [marker for marker in required_markers if marker not in skill_text],
         )
 
-    def test_review_skill_and_agent_require_test_intent_review(self) -> None:
-        required_markers = (
-            "test intent",
-            "shallow tests",
-            "test_intent_review",
-        )
-        for path in (
-            ROOT / "template" / "skills" / "task-review" / "SKILL.md",
-            ROOT / "template" / ".codex" / "agents" / "cowork-check.toml",
-        ):
-            text = path.read_text(encoding="utf-8")
-            for marker in required_markers:
-                self.assertIn(marker, text, f"{marker} missing from {path}")
-            self.assertEqual(
-                [1 for _ in required_markers],
-                [text.count(marker) for marker in required_markers],
-                str(path),
-            )
-
     def test_cowork_flow_skill_routes_without_copying_agent_protocol(self) -> None:
         text = (
             ROOT / "template" / "skills" / "cowork-flow" / "SKILL.md"
@@ -551,51 +513,6 @@ class WorkflowParallelSessionsTest(unittest.TestCase):
             dispatch_text,
         )
 
-    def test_brainstorming_skill_requires_clarification_output(self) -> None:
-        required_markers = (
-            "active clarification gate",
-            "before decision-anchor, planning, fixed-agent dispatch, or code changes begin",
-            "goal, non-goals, assumptions, scope boundary, success criteria",
-            "recommended direction",
-            "Do not write decision-anchor, planning, or fixed-agent dispatch input",
-            "Key assumptions",
-            "Scope boundary",
-            "Recommended direction and rejected alternatives",
-            "Acceptance criteria",
-            "Open questions, risks, or blockers",
-        )
-        text = (ROOT / "template" / "skills" / "brainstorming" / "SKILL.md").read_text(encoding="utf-8")
-        for marker in required_markers:
-            self.assertIn(marker, text, f"{marker} missing from template/skills/brainstorming/SKILL.md")
-        output_fields = (
-            "Key assumptions",
-            "Scope boundary",
-            "Recommended direction and rejected alternatives",
-            "Acceptance criteria",
-            "Open questions, risks, or blockers",
-        )
-        positions = [text.index(field) for field in output_fields]
-        self.assertEqual(sorted(positions), positions)
-        self.assertEqual(len(set(positions)), len(positions))
-
-    def test_planning_and_brainstorming_use_guides_before_implementation(self) -> None:
-        planning = (ROOT / "template" / "skills" / "task-planning" / "SKILL.md").read_text(encoding="utf-8")
-        brainstorming = (ROOT / "template" / "skills" / "brainstorming" / "SKILL.md").read_text(encoding="utf-8")
-
-        planning_markers = (
-            ".cowork-flow/spec/guides/index.md",
-            "non-trivial, ambiguous, cross-layer, or reusable-work planning",
-            "capture the selected conclusion in `decision-anchor.md`",
-        )
-        brainstorming_markers = (
-            ".cowork-flow/spec/guides/index.md",
-            "Use guide material to shape requirements, options, and implementation boundaries",
-            "next planning handoff",
-        )
-
-        self.assertEqual([], [marker for marker in planning_markers if marker not in planning])
-        self.assertEqual([], [marker for marker in brainstorming_markers if marker not in brainstorming])
-
     def test_cowork_flow_skill_does_not_copy_parallel_session_model(self) -> None:
         text = (
             ROOT / "template" / "skills" / "cowork-flow" / "SKILL.md"
@@ -632,136 +549,78 @@ class WorkflowParallelSessionsTest(unittest.TestCase):
         )
         self.assertGreater(text.index("action_owners(repo_root)"), text.index("def check_distribution"))
 
-    def test_task_planning_routes_to_fixed_agents(self) -> None:
-        text = (ROOT / "template" / "skills" / "task-planning" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("cowork-implement", text)
-        self.assertIn("cowork-check", text)
-        self.assertIn("Host Adapter", text)
-        self.assertIn(".cowork-flow/run subagent init", text)
-        self.assertIn("cowork_runtime_context_id", text)
-        self.assertNotIn("spawn_agent", text)
-        self.assertNotIn("fork_turns=\"none\"", text)
-        self.assertNotIn("subagent-driven-development", text)
-        self.assertRegex(
-            text,
-            r"(?m)^> For formal fixed-agent work: create a runtime context with `\.cowork-flow/run subagent init`, "
-            r"pass `cowork_runtime_context_id: <runtime_context_id>` through the active Host Adapter, "
-            r"then dispatch `cowork-implement` or `cowork-check`\. Close the runtime context after verification\.$",
-        )
-
     def test_template_does_not_ship_standalone_workflow_authority(self) -> None:
         self.assertFalse((ROOT / "template" / ".cowork-flow" / "workflow.md").exists())
         self.assertFalse((PRESETS / "zcode" / ".cowork-flow" / "workflow.md").exists())
 
-    def test_task_planning_skill_documents_parallel_operations(self) -> None:
-        text = (ROOT / "template" / "skills" / "task-planning" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("Do not require the user to predeclare parallel execution", text)
-        self.assertIn("Every plan must state the execution strategy", text)
-        self.assertIn("git worktree", text)
-        self.assertIn("low-conflict slices", text)
-        self.assertIn("file ownership", text)
-        self.assertIn("dependencies", text)
-        self.assertIn("expected outputs", text)
-        self.assertIn("final integrated verification", text)
-        parallel_section = text[text.index("## Parallel Work"):text.index("## Self-Review")]
-        self.assertEqual(
-            [],
-            [
-                marker
-                for marker in (
-                    "Do not require the user to predeclare parallel execution",
-                    "Every plan must state the execution strategy",
-                    "git worktree",
-                    "low-conflict slices",
-                    "file ownership",
-                    "dependencies",
-                    "expected outputs",
-                    "final integrated verification",
-                )
-                if marker not in parallel_section
-            ],
-        )
-
-    def test_task_planning_skills_require_parallel_scope_fields(self) -> None:
-        text = (ROOT / "template" / "skills" / "task-planning" / "SKILL.md").read_text(encoding="utf-8")
-        template = (
-            ROOT / "template" / ".cowork-flow" / "templates" / "plan-template.md"
-        ).read_text(encoding="utf-8")
-        english_template = (
-            ROOT
-            / "template"
-            / "locales"
-            / "en-US"
-            / ".cowork-flow"
-            / "templates"
-            / "plan-template.md"
-        ).read_text(encoding="utf-8")
-        self.assertIn("executable scope", text)
-        self.assertIn("acceptance criteria", text)
-        self.assertIn("Task Briefs, Not Design Docs", text)
-        self.assertIn("prevent implementation drift", text)
-        self.assertIn("must not explain every possible option", text)
-        self.assertIn("Tiny", text)
-        self.assertIn("Normal", text)
-        self.assertIn("High-risk", text)
-        self.assertIn(".cowork-flow/templates/plan-template.md", text)
-        for marker in (
-            "**File Boundaries**",
-            "**Key Symbols**",
-            "**Implementation Notes**",
-            "**Test Proof**",
-            "**Completion Conditions**",
-            "**Prohibited Drift**",
-        ):
-            self.assertIn(marker, english_template)
-        for marker in (
-            "**文件边界**",
-            "**关键符号**",
-            "**实现说明**",
-            "**测试证明**",
-            "**完成条件**",
-            "**禁止漂移**",
-        ):
-            self.assertIn(marker, template)
-        self.assertIn("must stop and report back", english_template)
-        self.assertIn("停止并报告", template)
-        self.assertIn("Execution strategy guide", text)
-        self.assertIn("Use serial work when slices share files", text)
-        self.assertIn("Use parallel low-conflict slices only when file ownership is clean", text)
-        self.assertIn("Use worktree parallel when independent tasks may touch", text)
-        self.assertIn("Parallel work items", text)
-        self.assertIn("Do not require the user to predeclare parallel execution", text)
-        self.assertIn("Every plan must state the execution strategy", text)
-        self.assertIn("file ownership", text)
-        self.assertIn("dependencies", text)
-        self.assertIn("expected outputs", text)
-        self.assertIn("verification commands", text)
-        self.assertNotRegex(text, r"[\u4e00-\u9fff]")
-        self.assertEqual(
-            [
-                "File Boundaries",
-                "Key Symbols",
-                "Implementation Notes",
-                "Test Proof",
-                "Verification Command",
-                "Completion Conditions",
-                "Prohibited Drift",
-            ],
-            re.findall(
-                r"\*\*(File Boundaries|Key Symbols|Implementation Notes|Test Proof|"
-                r"Verification Command|Completion Conditions|Prohibited Drift)\*\*",
-                english_template,
-            ),
-        )
-
 
 class WorkflowDelegationTextTest(unittest.TestCase):
-    def test_delegation_names_slice_ownership_and_a_single_review_receipt(self) -> None:
+    def _skill_text(self) -> str:
         text = (
             ROOT / "template" / "skills" / "cowork-flow" / "SKILL.md"
         ).read_text(encoding="utf-8")
-        flat = " ".join(text.split())
+        return " ".join(text.split())
+
+    def test_delegation_names_slice_ownership_and_a_single_review_receipt(self) -> None:
+        flat = self._skill_text()
         self.assertIn("including the slice's `owned_paths`", flat)
         self.assertIn("exactly one `cowork-check` records the review receipt", flat)
         self.assertIn("stay off every open child's ground", flat)
         self.assertIn("close every open implement context", flat)
+
+    def test_delegation_dispatches_ready_implement_slices_before_waiting(self) -> None:
+        flat = self._skill_text()
+        required_markers = (
+            "approved plan has ready independent implement slices",
+            "host background capability is `native` or `shim`",
+            "dispatch one `cowork-implement` per slice in the same batch before waiting for the first child",
+            "register each slice's disjoint `owned_paths` for the task before parallel execution",
+            "Shared final verification is not a dependency",
+            "`parallelizable=false` on the first child does not disable parallel dispatch",
+        )
+        self.assertEqual(
+            [],
+            [marker for marker in required_markers if marker not in flat],
+        )
+
+    def test_delegation_distinguishes_dispatch_hint_from_child_identity(self) -> None:
+        flat = self._skill_text()
+        required_markers = (
+            "`<codex-dispatch-mode>` is a workflow hint, not proof that this session is a child",
+            "only a bound runtime context or `<workflow-state status=\"delegated_subtask\">` establishes child identity",
+            "main session in `in_progress` or `review`",
+            "a `sub-agent` hint is not permission to skip dispatch or implement the slices directly",
+            "create each `cowork-implement` runtime context and dispatch the ready batch",
+        )
+        self.assertEqual(
+            [],
+            [marker for marker in required_markers if marker not in flat],
+        )
+
+    def test_delegation_requires_verified_convergence_and_reports_downgrades(self) -> None:
+        flat = self._skill_text()
+        required_markers = (
+            "`experimental` or unsupported host stays serial by default",
+            "Do not treat slice conflicts, insufficient host capacity, exceeded authorization, failed binding, or incomplete child output as success",
+            "keep conflicting or dependent work serial and report the downgrade reason",
+            "Unlock dependent slices only after their prerequisites are verified",
+            "verify each child's binding, owned files, commands, and results before accepting output",
+            "Report actual assignments, downgrade reasons, and failed or unverified items",
+        )
+        self.assertEqual(
+            [],
+            [marker for marker in required_markers if marker not in flat],
+        )
+
+    def test_delegation_forbids_same_worktree_writes_while_children_run(self) -> None:
+        flat = self._skill_text()
+        required_markers = (
+            "never edit the same tracked worktree while an implement child is open",
+            "main session may do only non-overlapping read-only work",
+            "no current-tree git writes or lifecycle transitions",
+            "do not start other tasks",
+        )
+        self.assertEqual(
+            [],
+            [marker for marker in required_markers if marker not in flat],
+        )

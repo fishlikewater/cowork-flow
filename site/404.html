@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>404 — cowork-flow</title>
+  <link rel="icon" href="/cowork-flow/assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/cowork-flow/assets/site.css">
+  <style>
+    .not-found {
+      width: min(100% - 2.5rem, 42rem);
+      margin-inline: auto;
+      padding-block: clamp(5rem, 14vw, 10rem);
+    }
+    .not-found h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(3.2rem, 12vw, 6.5rem);
+      letter-spacing: -0.04em;
+      line-height: 0.9;
+    }
+    .not-found p {
+      max-width: 46ch;
+      margin: 1.4rem 0 0;
+      color: var(--muted);
+      font-size: 1.05rem;
+      line-height: 1.75;
+    }
+    .not-found nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.8rem 1.4rem;
+      margin-top: 2rem;
+      font-weight: 650;
+    }
+  </style>
+</head>
+<body>
+  <main class="not-found" id="main">
+    <h1>404</h1>
+    <p>这条任务路线不存在。回到项目主页，重新选择下一步。</p>
+    <p lang="en">This route does not exist. Head back to the home page and pick the next step.</p>
+    <nav aria-label="返回入口">
+      <a href="/cowork-flow/">中文主页</a>
+      <a href="/cowork-flow/en/" lang="en">English home</a>
+    </nav>
+  </main>
+</body>
+</html>

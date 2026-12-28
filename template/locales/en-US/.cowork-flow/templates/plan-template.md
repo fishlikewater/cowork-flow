@@ -1,6 +1,6 @@
 # <Feature> Implementation Plan
 
-> Execution rule: this plan exists to prevent implementation drift. The implementer must work through tasks in order.
+> Execution rule: this plan exists to prevent implementation drift. Follow dependency order rather than forcing item-by-item serial work; independent tasks that can run concurrently execute as one batch, while dependent tasks wait for prerequisites.
 > If the plan conflicts with current code facts, a plan-external file becomes necessary, or a test fails for an unplanned reason, stop and report back instead of expanding scope.
 >
 > For formal fixed-agent work: create a runtime context with `.cowork-flow/run subagent init`, pass `cowork_runtime_context_id: <runtime_context_id>` through the active Host Adapter, then dispatch `cowork-implement` or `cowork-check`. Close the runtime context after verification.
@@ -8,7 +8,7 @@
 | Field | Content |
 |----|------|
 | **Task Type** | Tiny / Normal / High-risk: <reason> |
-| **Strategy** | Serial / Parallel: <why> |
+| **Strategy** | Dependency-ordered Serial / Parallel: <prerequisites, same-batch members, owned paths and verification per item, join point; fallback reason> |
 | **Success Criteria** | AC-001 / AC-002 / AC-003 |
 | **Final Verification** | `<command>` -> exit 0; clause-by-clause check against applicable `.cowork-flow/spec/<dev_type>/` rules and project gates -> `pass` / `not_applicable` per clause |
 | **Primary Risk** | Low / Medium / High: <one sentence> |
@@ -62,9 +62,9 @@ Tiny plans may keep a shorter brief, but must still name exact file boundaries, 
 
 **Dispatch Decision**
 - Decision: No dispatch / Research dispatch / Implement dispatch / Research and implement dispatch
-- Rationale: <concrete reason when not dispatching; parallel value or independent verification surface when dispatching>
-- Slice: `<slice name>`: `<owned paths>` (required for implement dispatch)
-- Research questions: <required for research dispatch; list the independent questions handed to cowork-research>
+- Rationale: <concrete reason when not dispatching; when dispatching, explain the independent value and why they can run in one batch, not merely a shared final check or test>
+- Slice: `<slice name>`: `<owned paths>` (required for implement dispatch; each slice states unique ownership, dependencies, output, and verification)
+- Research questions: <required for research dispatch; list the independent read-only questions handed to cowork-research; with an existing task and safe read access, 2-3 research children may run in one batch while the main session merges one plan>
 
 **Implementation Notes**
 ```python

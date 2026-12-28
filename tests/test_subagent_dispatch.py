@@ -16,7 +16,14 @@ from tests.flow_test_support import (
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "template" / ".cowork-flow" / "scripts"
 SUBAGENT = ROOT / "template" / ".cowork-flow" / "scripts" / "adapters" / "cli" / "subagent.py"
+RUN_CMD = ROOT / "template" / ".cowork-flow" / "run.cmd"
+
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from services.lifecycle_checks import compute_change_fingerprint  # noqa: E402
 
 
 class SubagentDispatchTest(unittest.TestCase):
@@ -579,7 +586,7 @@ class SubagentDispatchTest(unittest.TestCase):
                     "--result",
                     "pass",
                     "--changed-fingerprint",
-                    "abc123",
+                    self._fingerprint(root),
                     "--finding",
                     '{"clause": "AC-002", "command": "pytest -q"}',
                 ],
@@ -595,7 +602,7 @@ class SubagentDispatchTest(unittest.TestCase):
             self.assertEqual("pass", receipt["result"])
             self.assertEqual(dispatch.payload["runtimeContextId"], receipt["contextId"])
             self.assertEqual("cowork-check", receipt["agentType"])
-            self.assertEqual("abc123", receipt["changedFingerprint"])
+            self.assertEqual(self._fingerprint(root), receipt["changedFingerprint"])
             # No host context key in this environment, so the receipt records
             # the degradation instead of claiming session proof.
             self.assertEqual("declared", receipt["bindingEvidence"])
@@ -610,6 +617,493 @@ class SubagentDispatchTest(unittest.TestCase):
                 .splitlines()[0]
             )
             self.assertEqual(receipt, recorded)
+
+    def test_check_review_accepts_utf8_findings_from_python_and_windows_entries(self) -> None:
+        entries = [("python", [sys.executable, str(SUBAGENT)])]
+        if os.name == "nt":
+            entries.append(("run.cmd", [str(RUN_CMD), "subagent"]))
+        findings = [
+            {
+                "clause": "AC-001",
+                "command": '中文 "引号" \\路径\n第二行 | 管道',
+                "negativeProof": "反例：\"保留\"",
+            },
+            {
+                "clause": "AC-003",
+                "command": "第二条发现：研究备注",
+                "negativeProof": None,
+            },
+        ]
+        raw_payload = json.dumps(findings, ensure_ascii=False).encode("utf-8")
+
+        for entry_name, entry in entries:
+            for bom in (False, True):
+                with self.subTest(entry=entry_name, bom=bom):
+                    with tempfile.TemporaryDirectory() as temp_dir:
+                        root = Path(temp_dir)
+                        (root / ".cowork-flow" / "tasks" / "demo-task").mkdir(parents=True)
+                        dispatch = self._dispatch(root, agent_type="cowork-check")
+                        self.assertEqual(0, dispatch.returncode, msg=dispatch.stderr)
+
+                        result = subprocess.run(
+                            [
+                                *entry,
+                                "check-review",
+                                dispatch.payload["runtimeContextId"],
+                                "--task-dir",
+                                ".cowork-flow/tasks/demo-task",
+                                "--result",
+                                "pass",
+                                "--changed-fingerprint",
+                                self._fingerprint(root),
+                                "--findings-stdin",
+                            ],
+                            cwd=root,
+                            input=(b"\xef\xbb\xbf" if bom else b"") + raw_payload,
+                            capture_output=True,
+                            check=False,
+                            env=self._review_env(),
+                        )
+
+                        self.assertEqual(
+                            0,
+                            result.returncode,
+                            msg=f"stdout:\n{result.stdout!r}\nstderr:\n{result.stderr!r}",
+                        )
+                        receipt = json.loads(result.stdout.decode("utf-8"))
+                        self.assertEqual(findings, receipt["findings"])
+                        ledger = root / ".cowork-flow" / "tasks" / "demo-task" / "review.jsonl"
+                        recorded = [
+                            json.loads(line)
+                            for line in ledger.read_text(encoding="utf-8").splitlines()
+                            if line.strip()
+                        ]
+                        self.assertEqual([receipt], recorded)
+
+    def test_check_review_rejects_bad_findings_stdin_without_writing(self) -> None:
+        invalid_payloads = (
+            (b"", b"--findings-stdin requires a non-empty JSON payload"),
+            (b"{}", b"--findings-stdin requires a JSON array of objects"),
+            (b"[1]", b"--findings-stdin item 0 must be a JSON object"),
+            (b"\xff", b"--findings-stdin requires UTF-8 input; invalid byte at offset 0"),
+        )
+        for raw_payload, expected_error in invalid_payloads:
+            with self.subTest(raw_payload=raw_payload):
+                with tempfile.TemporaryDirectory() as temp_dir:
+                    root = Path(temp_dir)
+                    (root / ".cowork-flow" / "tasks" / "demo-task").mkdir(parents=True)
+                    dispatch = self._dispatch(root, agent_type="cowork-check")
+                    self.assertEqual(0, dispatch.returncode, msg=dispatch.stderr)
+
+                    result = subprocess.run(
+                        [
+                            sys.executable,
+                            str(SUBAGENT),
+                            "check-review",
+                            dispatch.payload["runtimeContextId"],
+                            "--task-dir",
+                            ".cowork-flow/tasks/demo-task",
+                            "--result",
+                            "pass",
+                            "--changed-fingerprint",
+                            self._fingerprint(root),
+                            "--findings-stdin",
+                        ],
+                        cwd=root,
+                        input=raw_payload,
+                        capture_output=True,
+                        check=False,
+                        env=self._review_env(),
+                    )
+
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertIn(expected_error, result.stderr)
+                    self.assertFalse(
+                        (root / ".cowork-flow" / "tasks" / "demo-task" / "review.jsonl").exists()
+                    )
+
+    def test_check_review_rejects_findings_parameter_mixing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / ".cowork-flow" / "tasks" / "demo-task").mkdir(parents=True)
+            dispatch = self._dispatch(root, agent_type="cowork-check")
+            self.assertEqual(0, dispatch.returncode, msg=dispatch.stderr)
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SUBAGENT),
+                    "check-review",
+                    dispatch.payload["runtimeContextId"],
+                    "--task-dir",
+                    ".cowork-flow/tasks/demo-task",
+                    "--result",
+                    "pass",
+                    "--changed-fingerprint",
+                    self._fingerprint(root),
+                    "--finding",
+                    '{"clause":"AC-001"}',
+                    "--findings-stdin",
+                ],
+                cwd=root,
+                input=b"[]",
+                capture_output=True,
+                check=False,
+                env=self._review_env(),
+            )
+
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn(b"not allowed with argument", result.stderr)
+            self.assertFalse(
+                (root / ".cowork-flow" / "tasks" / "demo-task" / "review.jsonl").exists()
+            )
+
+    def test_structured_input_rejects_nonstandard_json_and_lone_surrogates_without_side_effects(self) -> None:
+        findings_payloads = (
+            b'[{"clause":"AC-001","command":NaN}]',
+            b'[{"clause":"AC-001","command":Infinity}]',
+            b'[{"clause":"AC-001","command":-Infinity}]',
+            b'[{"clause":"AC-001","command":1e999}]',
+            b'[{"clause":"AC-001","command":-1e999}]',
+            b'[{"clause":"\\ud800"}]',
+            b'[{"clause":"\\udfff"}]',
+        )
+        note_payloads = (
+            b'{"note":"ok","details":NaN}',
+            b'{"note":"ok","details":Infinity}',
+            b'{"note":"ok","details":-Infinity}',
+            b'{"note":"ok","details":1e999}',
+            b'{"note":"ok","details":-1e999}',
+            b'{"note":"\\ud800"}',
+            b'{"note":"\\udfff"}',
+            b'{"note":"ok","details":' + b"[" * 3000 + b"]" * 3000 + b"}",
+        )
+        self._assert_rejected_stdin(findings_payloads, note_payloads, b"Error:")
+
+    def test_structured_input_rejects_duplicate_keys_and_shadowed_lone_surrogates(self) -> None:
+        findings_payloads = (
+            b'[{"clause":"\\udfff","clause":"AC-001"}]',
+            b'[{"clause":"AC-001","clause":"AC-002"}]',
+            b'[{"clause":"AC-001","details":{"key":1,"key":2}}]',
+        )
+        note_payloads = (
+            b'{"note":"\\ud800","note":"ok"}',
+            b'{"note":"ok","note":"again"}',
+            b'{"note":"ok","details":{"key":1,"key":2}}',
+        )
+        self._assert_rejected_stdin(findings_payloads, note_payloads, b"duplicate JSON object key")
+
+    def _assert_rejected_stdin(
+        self,
+        findings_payloads: tuple[bytes, ...],
+        note_payloads: tuple[bytes, ...],
+        expected_error: bytes,
+    ) -> None:
+        entries = [("python", [sys.executable, str(SUBAGENT)])]
+        if os.name == "nt":
+            entries.append(("run.cmd", [str(RUN_CMD), "subagent"]))
+
+        for entry_name, entry in entries:
+            for raw_payload in findings_payloads:
+                with self.subTest(entry=entry_name, command="check-review", payload=raw_payload):
+                    with tempfile.TemporaryDirectory() as temp_dir:
+                        root = Path(temp_dir)
+                        task_dir = root / ".cowork-flow" / "tasks" / "demo-task"
+                        task_dir.mkdir(parents=True)
+                        ledger = task_dir / "review.jsonl"
+                        ledger.write_text('{"existing": true}\n', encoding="utf-8")
+                        before = ledger.read_bytes()
+                        dispatch = self._dispatch(root, agent_type="cowork-check")
+                        self.assertEqual(0, dispatch.returncode, msg=dispatch.stderr)
+                        context_path = (
+                            root
+                            / ".cowork-flow"
+                            / ".runtime"
+                            / "subagents"
+                            / f"{dispatch.payload['runtimeContextId']}.json"
+                        )
+                        context_before = context_path.read_bytes()
+
+                        result = subprocess.run(
+                            [
+                                *entry,
+                                "check-review",
+                                dispatch.payload["runtimeContextId"],
+                                "--task-dir",
+                                ".cowork-flow/tasks/demo-task",
+                                "--result",
+                                "pass",
+                                "--changed-fingerprint",
+                                self._fingerprint(root),
+                                "--findings-stdin",
+                            ],
+                            cwd=root,
+                            input=raw_payload,
+                            capture_output=True,
+                            check=False,
+                            env=self._review_env(),
+                        )
+
+                        self.assertNotEqual(0, result.returncode)
+                        self.assertIn(expected_error, result.stderr)
+                        self.assertNotIn(raw_payload, result.stderr)
+                        self.assertEqual(before, ledger.read_bytes())
+                        self.assertEqual(context_before, context_path.read_bytes())
+                        self.assertEqual([], list((root / ".cowork-flow").rglob("*.tmp")))
+
+            for raw_payload in note_payloads:
+                with self.subTest(entry=entry_name, command="evidence", payload=raw_payload):
+                    with tempfile.TemporaryDirectory() as temp_dir:
+                        root = Path(temp_dir)
+                        (root / ".cowork-flow" / "tasks" / "demo-task").mkdir(parents=True)
+                        dispatch = self._dispatch(root, agent_type="cowork-research")
+                        self.assertEqual(0, dispatch.returncode, msg=dispatch.stderr)
+                        context_path = (
+                            root
+                            / ".cowork-flow"
+                            / ".runtime"
+                            / "subagents"
+                            / f"{dispatch.payload['runtimeContextId']}.json"
+                        )
+                        context_before = context_path.read_bytes()
+
+                        result = subprocess.run(
+                            [
+                                *entry,
+                                "evidence",
+                                dispatch.payload["runtimeContextId"],
+                                "--note-stdin",
+                                "--changed-fingerprint",
+                                "utf8-fingerprint",
+                            ],
+                            cwd=root,
+                            input=raw_payload,
+                            capture_output=True,
+                            check=False,
+                        )
+
+                        self.assertNotEqual(0, result.returncode)
+                        self.assertIn(expected_error, result.stderr)
+                        self.assertNotIn(raw_payload, result.stderr)
+                        self.assertEqual(context_before, context_path.read_bytes())
+                        self.assertEqual([], list((root / ".cowork-flow").rglob("*.tmp")))
+
+    def test_structured_input_preserves_valid_unicode_escapes(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / ".cowork-flow" / "tasks" / "demo-task").mkdir(parents=True)
+            dispatch = self._dispatch(root, agent_type="cowork-check")
+            self.assertEqual(0, dispatch.returncode, msg=dispatch.stderr)
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SUBAGENT),
+                    "check-review",
+                    dispatch.payload["runtimeContextId"],
+                    "--task-dir",
+                    ".cowork-flow/tasks/demo-task",
+                    "--result",
+                    "pass",
+                    "--changed-fingerprint",
+                    self._fingerprint(root),
+                    "--findings-stdin",
+                ],
+                cwd=root,
+                input=b'[{"clause":"AC-001","command":"\\ud83d\\ude00"}]',
+                capture_output=True,
+                check=False,
+                env=self._review_env(),
+            )
+
+            self.assertEqual(0, result.returncode, msg=result.stderr)
+            self.assertEqual(
+                "\U0001f600",
+                json.loads(result.stdout.decode("utf-8"))["findings"][0]["command"],
+            )
+
+    def test_check_review_rejects_nonstandard_json_from_legacy_finding_argument(self) -> None:
+        self._assert_rejected_finding_argument('{"clause":"AC-001","command":NaN}', b"Error:")
+
+    def test_check_review_rejects_duplicate_keys_from_legacy_finding_argument(self) -> None:
+        self._assert_rejected_finding_argument(
+            '{"clause":"AC-001","\\u0063lause":"AC-002"}', b"duplicate JSON object key"
+        )
+
+    def _assert_rejected_finding_argument(self, raw_finding: str, expected_error: bytes) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / ".cowork-flow" / "tasks" / "demo-task").mkdir(parents=True)
+            dispatch = self._dispatch(root, agent_type="cowork-check")
+            self.assertEqual(0, dispatch.returncode, msg=dispatch.stderr)
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SUBAGENT),
+                    "check-review",
+                    dispatch.payload["runtimeContextId"],
+                    "--task-dir",
+                    ".cowork-flow/tasks/demo-task",
+                    "--result",
+                    "pass",
+                    "--changed-fingerprint",
+                    self._fingerprint(root),
+                    "--finding",
+                    raw_finding,
+                ],
+                cwd=root,
+                capture_output=True,
+                check=False,
+                env=self._review_env(),
+            )
+
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn(expected_error, result.stderr)
+            self.assertNotIn(raw_finding.encode("utf-8"), result.stderr)
+            self.assertFalse(
+                (root / ".cowork-flow" / "tasks" / "demo-task" / "review.jsonl").exists()
+            )
+
+    def test_evidence_accepts_utf8_note_from_python_and_windows_entries(self) -> None:
+        entries = [("python", [sys.executable, str(SUBAGENT)])]
+        if os.name == "nt":
+            entries.append(("run.cmd", [str(RUN_CMD), "subagent"]))
+        note = '中文备注 "引号" \\路径\n第二行 | 管道'
+        raw_payload = json.dumps({"note": note}, ensure_ascii=False).encode("utf-8")
+
+        for entry_name, entry in entries:
+            for bom in (False, True):
+                with self.subTest(entry=entry_name, bom=bom):
+                    with tempfile.TemporaryDirectory() as temp_dir:
+                        root = Path(temp_dir)
+                        (root / ".cowork-flow" / "tasks" / "demo-task").mkdir(parents=True)
+                        dispatch = self._dispatch(root, agent_type="cowork-research")
+                        self.assertEqual(0, dispatch.returncode, msg=dispatch.stderr)
+
+                        result = subprocess.run(
+                            [
+                                *entry,
+                                "evidence",
+                                dispatch.payload["runtimeContextId"],
+                                "--note-stdin",
+                                "--artifact",
+                                "research.log",
+                                "--changed-fingerprint",
+                                "utf8-fingerprint",
+                            ],
+                            cwd=root,
+                            input=(b"\xef\xbb\xbf" if bom else b"") + raw_payload,
+                            capture_output=True,
+                            check=False,
+                        )
+
+                        self.assertEqual(
+                            0,
+                            result.returncode,
+                            msg=f"stdout:\n{result.stdout!r}\nstderr:\n{result.stderr!r}",
+                        )
+                        status = subprocess.run(
+                            [sys.executable, str(SUBAGENT), "status", dispatch.payload["runtimeContextId"]],
+                            cwd=root,
+                            capture_output=True,
+                            check=False,
+                        )
+                        self.assertEqual(
+                            0,
+                            status.returncode,
+                            msg=f"stdout:\n{status.stdout!r}\nstderr:\n{status.stderr!r}",
+                        )
+                        evidence = json.loads(status.stdout)["evidence"][-1]
+                        self.assertEqual(note, evidence["note"])
+                        self.assertEqual("research.log", evidence["artifact"])
+                        self.assertEqual("utf8-fingerprint", evidence["changedFingerprint"])
+
+    def test_evidence_rejects_bad_note_stdin_without_writing(self) -> None:
+        invalid_payloads = (
+            (b"", b"--note-stdin requires a non-empty JSON payload"),
+            (b"[]", b"--note-stdin requires a JSON object"),
+            (b"{}", b"--note-stdin requires a non-empty string note"),
+            (b'{"note":""}', b"--note-stdin requires a non-empty string note"),
+            (b'{"note":7}', b"--note-stdin requires a non-empty string note"),
+            (b"\xff", b"--note-stdin requires UTF-8 input; invalid byte at offset 0"),
+            (b'{"note":"ok","details":NaN}', b"--note-stdin requires strict JSON"),
+            (b'{"note":"ok","details":1e999}', b"--note-stdin contains non-finite number at payload.details"),
+        )
+        for raw_payload, expected_error in invalid_payloads:
+            with self.subTest(raw_payload=raw_payload):
+                with tempfile.TemporaryDirectory() as temp_dir:
+                    root = Path(temp_dir)
+                    (root / ".cowork-flow" / "tasks" / "demo-task").mkdir(parents=True)
+                    dispatch = self._dispatch(root, agent_type="cowork-research")
+                    self.assertEqual(0, dispatch.returncode, msg=dispatch.stderr)
+
+                    result = subprocess.run(
+                        [
+                            sys.executable,
+                            str(SUBAGENT),
+                            "evidence",
+                            dispatch.payload["runtimeContextId"],
+                            "--note-stdin",
+                        ],
+                        cwd=root,
+                        input=raw_payload,
+                        capture_output=True,
+                        check=False,
+                    )
+
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertIn(expected_error, result.stderr)
+                    status = subprocess.run(
+                        [sys.executable, str(SUBAGENT), "status", dispatch.payload["runtimeContextId"]],
+                        cwd=root,
+                        capture_output=True,
+                        check=False,
+                    )
+                    self.assertEqual(
+                        0,
+                        status.returncode,
+                        msg=f"stdout:\n{status.stdout!r}\nstderr:\n{status.stderr!r}",
+                    )
+                    self.assertNotIn("evidence", json.loads(status.stdout))
+
+    def test_evidence_rejects_note_parameter_mixing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / ".cowork-flow" / "tasks" / "demo-task").mkdir(parents=True)
+            dispatch = self._dispatch(root, agent_type="cowork-research")
+            self.assertEqual(0, dispatch.returncode, msg=dispatch.stderr)
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SUBAGENT),
+                    "evidence",
+                    dispatch.payload["runtimeContextId"],
+                    "--note",
+                    "old note",
+                    "--note-stdin",
+                ],
+                cwd=root,
+                input=b'{"note":"new note"}',
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn(b"not allowed with argument", result.stderr)
+            status = subprocess.run(
+                [sys.executable, str(SUBAGENT), "status", dispatch.payload["runtimeContextId"]],
+                cwd=root,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(
+                0,
+                status.returncode,
+                msg=f"stdout:\n{status.stdout!r}\nstderr:\n{status.stderr!r}",
+            )
+            self.assertNotIn("evidence", json.loads(status.stdout))
 
     def test_check_review_marks_the_receipt_session_verified_when_the_key_matches(
         self,
@@ -671,6 +1165,9 @@ class SubagentDispatchTest(unittest.TestCase):
         env.update(overrides)
         return env
 
+    def _fingerprint(self, root: Path) -> str:
+        return compute_change_fingerprint(root, root / ".cowork-flow" / "tasks" / "demo-task")
+
     def _check_review(
         self,
         root: Path,
@@ -689,7 +1186,7 @@ class SubagentDispatchTest(unittest.TestCase):
                 "--result",
                 "pass",
                 "--changed-fingerprint",
-                "abc123",
+                self._fingerprint(root),
             ],
             cwd=root,
             text=True,

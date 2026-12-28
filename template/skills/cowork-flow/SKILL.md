@@ -47,12 +47,32 @@ If `test-first` is listed, read it and write the red test before production code
 
 ## Delegation
 
-Dispatch follows the plan's execution strategy:
+Dispatch follows the approved plan's dependency order and the host's declared
+capacity:
 
-- Parallel slices: dispatch one `cowork-implement` per slice, carrying the
-  slice brief in the runtime context assignment, including the slice's
-  `owned_paths` so the runtime can prove the slices do not overlap; the
-  protocol is `.cowork-flow/spec/contracts/subagent-dispatch.md`.
+- **Dispatch hint is not child identity.** `<codex-dispatch-mode>` is a workflow
+  hint, not proof that this session is a child; only a bound runtime context
+  or `<workflow-state status="delegated_subtask">` establishes child identity.
+  When a main session in `in_progress` or `review` has no bound child context
+  and the approved plan has ready independent implement slices, a `sub-agent`
+  hint is not permission to skip dispatch or implement the slices directly:
+  create each `cowork-implement` runtime context and dispatch the ready batch.
+- Parallel implement slices: when the approved plan has ready independent
+  implement slices and the host background capability is `native` or `shim`,
+  create and dispatch one `cowork-implement` per slice in the same batch before
+  waiting for the first child. Carry each slice brief in the runtime context
+  assignment, including the slice's `owned_paths`, and register each slice's
+  disjoint `owned_paths` for the task before parallel execution so the runtime
+  can prove the slices do not overlap; the protocol is
+  `.cowork-flow/spec/contracts/subagent-dispatch.md`. Shared final verification
+  is not a dependency. `parallelizable=false` on the first child does not
+  disable parallel dispatch; it only reflects the siblings known when that child
+  initialized.
+- Degrade on real constraints: an `experimental` or unsupported host stays
+  serial by default. Do not treat slice conflicts, insufficient host capacity,
+  exceeded authorization, failed binding, or incomplete child output as success;
+  keep conflicting or dependent work serial and report the downgrade reason.
+  Unlock dependent slices only after their prerequisites are verified.
 - Before completion, arrange the `cowork-check` dispatch the completion gate
   requires — do not wait for the blocker to tell you. Extra `cowork-check`
   runs are pre-checks only: exactly one `cowork-check` records the review
@@ -70,12 +90,16 @@ Dispatch follows the plan's execution strategy:
   signal is the convergence point and acceptance runs after it. Fall back to
   foreground dispatch only when the host lacks background mode or the user
   explicitly requests synchronous execution.
-- While a child runs, the main session keeps working on things that never
-  touch the child's ground: read-only investigation, runtime-directory work
-  (evidence, board, plan drafts, follow-up task drafts), separate worktrees.
-- Until convergence, stay off every open child's ground: no edits to the
-  tracked worktree or this task's anchor/plan, no current-tree git writes or
-  lifecycle transitions, and do not start other tasks.
+- After the completion signal, verify each child's binding, owned files,
+  commands, and results before accepting output or unlocking dependencies.
+  Report actual assignments, downgrade reasons, and failed or unverified items.
+- While children run, the main session may do only non-overlapping read-only
+  work: read-only investigation and runtime-directory work (evidence, board,
+  plan drafts, follow-up task drafts).
+- Until convergence, stay off every open child's ground: never edit the same
+  tracked worktree while an implement child is open; do not edit this task's
+  anchor/plan, run no current-tree git writes or lifecycle transitions, and do
+  not start other tasks.
 
 Public Skills carry workflow guidance. Runtime Gates carry hard enforcement.
 Do not recreate an internal protocol layer or another process authority.

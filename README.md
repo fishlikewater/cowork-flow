@@ -8,6 +8,8 @@
 
 支持 Codex、Claude Code、OpenCode、ZCode、Qoder、Kimi Code、Pi 和 DeepSeek Harness。
 
+在线站点：[中文](https://fishlikewater.github.io/cowork-flow/) · [English](https://fishlikewater.github.io/cowork-flow/en/)
+
 ## 它解决什么
 
 - 把需求、决定、计划和允许修改的范围留在项目里。

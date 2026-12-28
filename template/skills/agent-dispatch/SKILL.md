@@ -31,6 +31,13 @@ Use this Skill only inside fixed subagents such as `cowork-implement`,
 - Keep edits and reads inside the assigned runtime context and task scope.
 - When the assignment names `owned_paths`, keep every edit inside them; report
   a needed edit outside the slice instead of making it.
+- During review evidence collection, `cowork-research` treats the change set as
+  read-only: it must never edit code, specs, task state, or receipts, never
+  create task-local review artifacts, never call `subagent check-review`, and
+  never spawn agents. Read-only is a role contract, not a filesystem lock: the
+  main session compares context state and repository changes (`git diff` and
+  `git status --short`) before and after dispatch and invalidates affected
+  evidence on any out-of-bounds write.
 - Treat runtime gates as CLI adapters backed by kernel services; this Skill may
   explain when to run or report them, but does not enforce them.
 
@@ -38,7 +45,38 @@ Use this Skill only inside fixed subagents such as `cowork-implement`,
 
 - `cowork-implement`: report changed files, acceptance IDs, verification
   commands, and spec updates or why none were needed.
-- `cowork-check`: report findings, resolutions, test intent review, machine
-  gate review, and Definition of Done coverage.
-- `cowork-research`: report sourced findings, uncertainty, and recommended next
-  action without mutating task lifecycle state.
+- `cowork-check`: before judging, read the specialist runtime evidence handed
+  off through `allowed_context` / `expected_output` (or by context ID with
+  `subagent status <id>`), including artifacts, coverage, and frozen
+  `changeFingerprint`. Independently verify its coverage, key commands,
+  artifacts, and the current diff against the current `changeFingerprint`; do
+  not redo trustworthy same-version specialist checks from scratch, and do not
+  trust only a main-session summary. You own independent judgment for every
+  acceptance criterion and applicable spec. Only one bound `cowork-check`
+  signs the complete round via `subagent check-review`; missing, conflicting,
+  stale, or mismatched-fingerprint evidence must be supplemented or block, and
+  any changed version must be re-frozen with affected evidence refreshed
+  before signing. A bound checker context may write at most one receipt;
+  `fail` and `pass` both consume that slot, so a changed judgment or re-review
+  after a receipt has been written requires a newly bound checker context. A
+  refusal before writing (a stale fingerprint, an unfinished declared research
+  handoff, or an unclosed same-task research/implement context) leaves the
+  slot unused, so the same context may retry. A stale fingerprint is
+  `REVIEW-RECEIPT-009`; research handoff and same-task work closure are
+  `REVIEW-RECEIPT-010`. The completion gate re-checks every runtime context of
+  the task with `LIFECYCLE-REVIEW-007`. Close every runtime context for the
+  task after the final receipt before completing a strict non-Tiny task.
+  Report findings, resolutions, test intent review, machine gate review, and
+  Definition of Done coverage.
+- `cowork-research`: deliver read-only evidence, never a receipt. For each
+  assigned coverage ID and path or clause, report actual commands, exit codes,
+  key raw output, files with line numbers, counterexamples, and uncertainty,
+  plus any recommended next action, not conclusion-only summaries. A research
+  receipt submission is rejected with `REVIEW-RECEIPT-003`; it must leave no
+  `review.jsonl` entry on disk.
+
+For complex findings and evidence notes on Windows, use the structured stdin
+forms `subagent check-review ... --findings-stdin` and `subagent evidence <id>
+--note-stdin`. They accept strict UTF-8 JSON (with or without BOM), reject
+`NaN`/`Infinity`, lone UTF-16 surrogates, malformed or mixed input without
+writing, and preserve the legacy `--finding` and `--note` forms.

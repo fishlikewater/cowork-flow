@@ -8,6 +8,7 @@ If this is your first time installing and using cowork-flow, read [README](../RE
 
 | What you want to do | Which document to read | What you will find |
 |---|---|---|
+| Browse the brand site, task route, and install entry | [Website](https://fishlikewater.github.io/cowork-flow/en/) | Bilingual introduction, five-stage workflow, artifact examples, and three-step setup |
 | Install, initialize a project, or start a task | [README](../README.en.md) | The shortest path to get started, day-to-day commands, and common questions |
 | Connect cowork-flow to an AI coding host | [Host integration](hosts.en.md) | Installation components, restart requirements, upgrades, uninstallation, and troubleshooting for each host |
 | Understand how project files are organized | [Architecture and extension](architecture.en.md) | The runtime, `template/`, `presets/`, sync policy, and extension boundaries |

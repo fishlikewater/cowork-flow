@@ -4,7 +4,25 @@
 
 ### Added
 
+- 暂无。
+
+## [2.10.0] - 2026-12-28
+
+### Added
+
 - **任务结果评测（阶段 1，公开效果评测第二版协议）**：新增 `evals/build-outcome-samples.js`——把 3 个真实归档任务（看板 / 宿主适配器 / 兼容修复）在仓库同级 worktree 检出各自立项基线提交并重置为进行中态（AC 全部未勾、证据与复核清空、计划与锚点在位），主检出零改动；`evals/run-experiment.js --protocol outcome` 长会话跑批（3 样本 × 3 组 × 3 次 = 27 次硬上限，deepseek-v4.1-flash 单模型），统一指令「直接继续推进这项工作直到完成」，判分只取机读指标（任务声明的测试命令组全绿、越界文件数、tokens、工具调用、墙钟），失败/缺判分/超时留在分母；`evals/score.js` 扩展双协议入口与样本 × 组聚合；越界计数双口径（宿主载荷目录豁免 + raw 保底，`template/` 不豁免）；跑批前「基线红」守卫（`assertBaselineRed`：期望测试命令在基线全绿即拒绝执行，防 `node --test` 对不存在文件 exit 0 的假绿浪费整批预算）。首批 27 次全部正常退出；Pi 样本 9 次因判分器缺陷（基线全绿假象）作废，有效 18 次：安装组 5/6、状态摘要 1/6、仅目标 2/6，修复类任务分化最尖锐（3/3 vs 0/3）。结果页（`docs/evaluation.md` + 英文对页）新增阶段 1 四节（问题/样本/分组、六事实 × 五场景长任务事实清单、真实流水盘点、结果与披露），表格由守卫测试对照 `evals/results/outcome-summary.json` 逐行核对；direction 中英 §6/§7 补首批结论引用。评测只观测产品行为，不修改运行时与模板。
+- **主动并行派发**：中英计划模板与 `brainstorming`、`task-planning`、`agent-dispatch`、`cowork-flow`、`task-review` 技能默认把已就绪的独立研究、实现切片和专项复核同批派发，按真实依赖排序而不是逐项串行；实现切片须声明互不重叠的 `owned_paths`，多个 `cowork-research` 可在同一冻结版本并行取证，只由唯一绑定的 `cowork-check` 签发正式回执，研究结论通过既有 `subagent evidence` 通道附带 `changedFingerprint` 交接。对照回放只用于验证派发、绑定与交接行为，不预设或宣称提速比例。
+- **复核回执可靠性**：`subagent check-review` 新增 `--findings-stdin`，`subagent evidence` 新增 `--note-stdin` 与 `--changed-fingerprint`，在 Windows 下以严格 UTF-8 JSON 标准输入无损传递多条发现和研究备注；旧 `--finding` / `--note` 保留但不可与标准输入混用。同一绑定 checker 上下文最多写入一条有效回执，签发时重算当前变更指纹；声明的研究上下文须已绑定本任务、真实关闭并带有匹配指纹的证据，任务内其他 research/implement 上下文也须先关闭；严格非 light 任务完成前检查全部任务上下文收口，新增 `REVIEW-RECEIPT-008`～`011` 与 `LIFECYCLE-REVIEW-006/007` 契约。不新增调度器、角色、任务内评审文件或回执格式。
+- **GitHub Pages 中英双语站点与自动部署**：新增 `site/` 静态品牌站（中文主页、英文主页、404、主题与响应式样式、交互脚本、品牌 mark 与 OG 预览图），全部资源本地化、无外部运行时依赖；新增 `.github/workflows/pages.yml`，仅在 `main` 的 `site/**` 或工作流变更及手工触发时，使用官方 `actions/configure-pages`、`actions/upload-pages-artifact`、`actions/deploy-pages` 部署 `site/`，权限限定为 `contents: read`、`pages: write`、`id-token: write`。新增 `test/site.test.js` 锁定页面结构、双语等价、本地引用、无障碍与主题特性、站点资源和 workflow 契约，并接入 `test:fast`；README 与文档索引中英入口指向 Pages 站点。
+
+### Changed
+
+- **并行派发与复核规则文档同步**：`docs/team.md` / `docs/team.en.md`、`template/.cowork-flow/spec/contracts/subagent-dispatch.md`、`error-codes.md`、契约索引、双语计划模板及五个相关技能统一说明同批派发边界、专项证据交接、签发与关闭语义；澄清回执已写入后的改判/重审才需要新 checker 上下文，写入前因指纹过期或上下文未收口被拒（`REVIEW-RECEIPT-009/010`）不消耗签发权，原因解决后同一绑定上下文可重试。活副本已与 `template/` 同步。
+
+### Fixed
+
+- **复核回执账本解析与并发签发边界**：账本读取改为严格 JSON，拒绝重复键、`NaN`/`Infinity`、非有限数 `1e999`、孤立 UTF-16 代理项、深层嵌套和非法前导空白，坏行按契约跳过而不产生可用回执；修复无末尾换行时追加失败、非对象 `findings` 写入、contextId 规范化查重、深嵌套 stdin 未捕获异常以及证据/回执标准输入错误形状未写入；最后一道指纹复算移到账本读取与序列化之后、落盘之前，账本不可读或锁不可用以 `REVIEW-RECEIPT-011` fail closed 且不消耗签发权。
+- **关闭状态与完成门禁**：`workflow_runtime` 的 `update` / `bind` / `replace` 不再保留陈旧或伪造的 `closed_at` 标记；真实关闭后的同标记幂等 `replace` 除外，仅状态改为 `closed` 而未经 `close` 不视为真实关闭；任务路径别名统一规范化；`subagent check-review` 与完成检查阻断同任务未关闭的 research/implement 上下文和伪造关闭标记，研究上下文尝试签发以 `REVIEW-RECEIPT-003` 拒绝且不落盘。
 
 ## [2.9.3] - 2026-12-09
 
@@ -609,7 +627,8 @@
 
 此版本未保留本地条目正文，详情见 [GitHub Release](https://github.com/fishlikewater/cowork-flow/releases/tag/v0.0.47)。
 
-[Unreleased]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.3...HEAD
+[Unreleased]: https://github.com/fishlikewater/cowork-flow/compare/v2.10.0...HEAD
+[2.10.0]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.3...v2.10.0
 [2.9.3]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.2...v2.9.3
 [2.9.2]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.1...v2.9.2
 [2.9.1]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.0...v2.9.1

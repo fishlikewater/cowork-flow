@@ -113,7 +113,7 @@ class StateStore:
     ) -> StateSnapshot:
         target = Path(path)
         ensure_runtime_gitignore(target)
-        with self._lock(target):
+        with self.lock(target):
             current = self._load_unlocked(target, missing_ok=True)
             if current.operation_id == operation_id:
                 if current.data == data:
@@ -148,7 +148,7 @@ class StateStore:
         expected_revision: int | None,
     ) -> bool:
         target = Path(path)
-        with self._lock(target):
+        with self.lock(target):
             current = self._load_unlocked(target, missing_ok=True)
             if not current.exists:
                 return False
@@ -367,15 +367,17 @@ class StateStore:
         temp_path = path.with_name(
             f"{path.name}.{os.getpid()}.{time.time_ns()}.tmp"
         )
-        json_text = json.dumps(
-            data,
-            indent=2,
-            ensure_ascii=False,
-        ) + "\n"
         try:
-            temp_path.write_text(json_text, encoding="utf-8")
+            json_text = json.dumps(
+                data,
+                indent=2,
+                ensure_ascii=False,
+                allow_nan=False,
+            ) + "\n"
+            encoded = json_text.encode("utf-8")
+            temp_path.write_bytes(encoded)
             StateStore._replace_with_retry(temp_path, path)
-        except OSError as error:
+        except (OSError, UnicodeError, ValueError, TypeError) as error:
             try:
                 temp_path.unlink(missing_ok=True)
             except OSError:
@@ -400,20 +402,22 @@ class StateStore:
                 )
 
     @contextmanager
-    def _lock(self, path: Path) -> Iterator[None]:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        lock_path = self.lock_path_for(path)
+    def lock(self, path: str | Path) -> Iterator[None]:
+        """Hold an exclusive cross-process lock for one state path."""
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = self.lock_path_for(target)
         deadline = time.monotonic() + self.lock_timeout_seconds
         lock_handle = None
         while lock_handle is None:
             try:
                 lock_handle = lock_path.open("x", encoding="utf-8")
-                self._write_lock_payload(lock_handle, path)
+                self._write_lock_payload(lock_handle, target)
             except FileExistsError as error:
                 if time.monotonic() >= deadline:
                     raise StateStoreError(
                         "STATE-LOCK-001",
-                        path,
+                        target,
                         "timed out waiting for state lock",
                     ) from error
                 time.sleep(self.lock_poll_seconds)
@@ -429,7 +433,7 @@ class StateStore:
                         pass
                 raise StateStoreError(
                     "STATE-LOCK-001",
-                    path,
+                    target,
                     "state lock could not be created",
                 ) from error
         try:
@@ -440,6 +444,9 @@ class StateStore:
                 lock_path.unlink(missing_ok=True)
             except OSError:
                 pass
+
+    def _lock(self, path: Path) -> Iterator[None]:
+        return self.lock(path)
 
     @staticmethod
     def lock_path_for(path: str | Path) -> Path:

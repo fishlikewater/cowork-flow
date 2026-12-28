@@ -71,8 +71,8 @@ Fill the template in order: header table and goal first, then acceptance criteri
 - Each task is small enough to execute and verify independently.
 - Every Normal or High-risk task fills every required field in the template's task brief: Purpose, Code Fact Sources, File Boundaries, Key Symbols, Implementation Notes, Test Proof, Verification Command, Completion Conditions, Prohibited Drift, and Deviation Conditions.
 - Every Normal or High-risk task fills the hotspot and change-shape brief field (immediately after Key Symbols in the installed template). Treat the target as a hotspot when any of these is true: the target function already exceeds the 60-line soft budget; it has 6+ control-flow branches or 3+ nesting levels; the target file is an executable source file touched by 5+ commits in the last 180 days (query the tracked `template/` source path for gitignored live copies); or this change adds a parameter, boolean flag, or mode branch to an existing function. The churn criterion does not apply to docs, skills, or templates. A hotspot defaults to replace/extract/delete; append requires a concrete reason why the old path cannot be changed.
-- Every Normal or High-risk task fills the dispatch decision brief field (immediately after the hotspot field in the installed template): record one decision — no dispatch, research dispatch, implement dispatch, or both — with a concrete rationale. Implement dispatch names the slice and its backticked owned paths; research dispatch names the independent questions. A one-word decision without its rationale or branch evidence does not pass `plan finalize`.
-- When the plan's code facts cannot be established from the repository alone — external API, format, or protocol behavior, or facts spanning unrelated areas — the default is to dispatch one to three `cowork-research` children instead of widening the main context, and to record that decision and those questions in the dispatch decision field.
+- Every Normal or High-risk task fills the dispatch decision brief field (immediately after the hotspot field in the installed template): record one decision — no dispatch, research dispatch, implement dispatch, or both — with a concrete rationale. Implement dispatch names each slice, its unique backticked owned paths, dependencies, outputs, and verification; research dispatch names the independent questions. A one-word decision without its rationale or branch evidence does not pass `plan finalize`.
+- Once a task exists, when the plan's code facts or planning inputs include two or more independent research or planning questions — including separate constraints and acceptance counterexamples — default to dispatching them in the same read-only batch to two or three `cowork-research` children instead of widening the main context or serializing them. Each child returns facts, suggested boundaries, dependencies, failure counterexamples, and verification commands; the main session alone merges one plan and records the questions in the dispatch decision field. With no active task, keep them as candidate questions for brainstorming handoff only.
 - For Tiny tasks, keep the brief short but still name exact file boundaries, completion conditions, and verification commands.
 - For behavior changes, include a failing test before implementation when behavior can be tested.
 - For implementation tasks whose changed files are covered by `.cowork-flow/spec/` requirements, name the covered spec files in the plan and add the clause check to the task's `Verification Command` and the plan's `Final Verification`: run the deciding command when one exists, otherwise check clause by clause and record `pass` / `not_applicable` with reason. For strict non-Tiny tasks this is a hard start gate: the bound plan and the task anchor must use the configured-language verification heading and carry a filled spec-check result. The template placeholder `<pass / not_applicable + reason>` blocks start; replace it before starting. The content remains self-declared and is reviewed by the check agent.
@@ -118,7 +118,7 @@ the spec pointers it needs — not the task list. The plan owns the task list.
 
 ## Post-Approval Options
 
-- **Step-by-task progression** (default path): the user runs `task next <task-dir> --run` for the current safe action, completes the task, then runs `task next <next-task-dir> --run` for the next task.
+- **Step-by-task progression** (default path): the user runs `task next <task-dir> --run` for the current safe action, completes the task, then runs `task next <next-task-dir> --run` for the next task. This timing governs progression between tasks and human review gates; it does not require independent work inside one approved task to run serially.
 - **Batch mode**: triggered only when the user explicitly says "auto" or "batch"; see `skills/batch-execution/SKILL.md`. Each task still must be verified independently.
 
 > **Default is step-by-task progression.** Do not enter batch mode unless the user explicitly says "auto".
@@ -127,17 +127,11 @@ the spec pointers it needs — not the task list. The plan owns the task list.
 
 Execution strategy guide:
 
-- Use serial work when slices share files, shared helpers, tests, or one behavior chain.
-- Use parallel low-conflict slices only when file ownership is clean and each slice has independent verification.
-- Use worktree parallel when independent tasks may touch package metadata, generated assets, build outputs, or broad config.
-
-- Do not require the user to predeclare parallel execution; evaluate parallel feasibility while writing the plan.
-- Every plan must state the execution strategy: serial work, or explicit parallel low-conflict slices.
-- Parallel work items belong in the plan only when they are independent low-conflict slices.
-- Each parallel item must name file ownership, dependencies, expected outputs, and verification commands, plus its dispatch: `main` (self-executed) or `cowork-implement` (one child per slice, briefed through the runtime context assignment).
-- Use separate sessions, and use a separate `git worktree` when independent tasks may write overlapping project areas.
-- Two tasks cannot run in parallel inside one working tree: the file-scope gate reads every working-tree change, so a second task's files fail the first task's review. Cross-task parallelism uses separate worktrees or clones, coordinated through the task board (`--depends-on`, `blockedBy`).
-- After parallel items finish, include one final integrated verification step before Check/Finish.
+- Do not require the user to predeclare parallel execution; evaluate feasibility while writing the plan. Once a task exists, if at least two independent research or planning questions remain and host permissions and capability allow safe read-only dispatch, default to sending 2-3 `cowork-research` children in the same batch before waiting for the first result. Give each child one independent question, expected facts, failure counterexamples, and a verification command; the main session alone merges the evidence into one plan. With no active task, only list candidate questions for brainstorming handoff.
+- Every plan must state the execution strategy as dependency-ordered serial work or dependency-ordered parallel batches. Record prerequisites, same-batch members, each item's unique file ownership (`owned_paths` for implementation slices), expected outputs, verification commands, and the join point. Only real dependencies stay serial.
+- Use dependency-ordered parallel low-conflict slices when file ownership is clean and each slice has independent verification. Shared read-only inputs, shared acceptance criteria, and one final integrated verification are not shared writes and do not create a dependency; shared mutable files, helpers, generated outputs, or an unresolved behavior chain do. Keep conflicting or dependent items serial or narrow the batch, and state the fallback reason, especially when the user requests synchronous work or permissions/capability are insufficient.
+- Same-task slices may run in the same working tree only with disjoint owned paths; do not auto-create branches or worktrees for them. Use worktree parallel when independent tasks may touch package metadata, generated assets, build outputs, or broad config; for cross-task work, use a separate `git worktree` or clone and coordinate through the task board (`--depends-on`, `blockedBy`).
+- Parallel work items belong in the plan only when they are independent low-conflict slices with a safe dispatch path. After a parallel batch, include one final integrated verification step before Check/Finish.
 
 ## Self-Review
 
@@ -152,3 +146,4 @@ Before handoff:
 7. Confirm the plan is written in the configured language and keeps the machine-readable goal line and `AC-NNN` identifiers unchanged.
 8. Run `plan finalize <task-dir>` and fix every reported blocker before handing the plan to the user for review.
 9. Confirm every Normal/High-risk brief has a non-placeholder hotspot and change-shape field, and that the declared shape matches the planned diff.
+10. Confirm the plan records real dependencies, same-batch members, unique owned paths, verification commands, and the join point instead of forcing independent work through item-by-item serial order.

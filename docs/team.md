@@ -24,10 +24,15 @@
 
 ## 并行子代理与切片
 
+- 按依赖分批：主会话按批准计划里的真实依赖协调执行；同一批已经就绪的独立调研或实现切片，应在首次等待前发出派发调用。共享只读输入和一次最终集成验证不算依赖，共享可变文件或未解决的前置项才算依赖。`parallelizable` 只是提示，初始值为 `false` 不会阻止在宿主支持后台子上下文时同批派发。
 - 一片一 owner：并行推进时，每个 implement 子代理在 assignment 中声明切片与 `owned_paths`；同一任务内两个 open 的实现切片之间不得相等，也不得互为路径前缀。切片关闭即释放路径，已完成切片不阻塞同一路径重跑。
 - 未声明 `owned_paths` 等于声明本任务全部路径：任何与之并行的实现上下文都会被 `SUBAGENT-SLICE-001` 拒绝，且不落盘。
 - `review` 是冻结点：仍有 open 的 implement 上下文时复核拒绝推进（`LIFECYCLE-REVIEW-005`），先关闭再复核；`start` 与 `complete` 不受此门禁。
-- 只读工作可以并行多个：`cowork-research` 可同时运行；`cowork-check` 只有正式的那一次写复核回执，额外运行只作预检。
+- 只读工作可以并行：多个 `cowork-research` 可针对同一冻结版本分别取证（例如行为/测试与规范/跨模块风险），它们不持有路径写锁；每个研究上下文要报告实际命令、退出码、定位、反证和覆盖范围。`cowork-check` 只有正式的那一次写复核回执，额外运行只作预检。
+- 证据可交接：主会话核验绑定和返回后，通过 UTF-8 JSON 标准输入传递专项备注，并显式附带冻结指纹：`$note = @{ note = '<覆盖、原始观察、位置>' } | ConvertTo-Json -Compress; $note | .\.cowork-flow\run.cmd subagent evidence <id> --note-stdin --changed-fingerprint $fingerprint --artifact '<可访问路径>'`。上下文关闭后仍可追加，并用 `subagent status <id>` 读取。该命令只保存提供的备注、指纹、时间和可选引用，不自动采集或验证报告；fingerprint 是否仍匹配由终审独立核实。任务验收仍按 `evidence-completion.md` 使用任务 `evidence.jsonl`，两者不能互相替代。
+- 单一终审：用既有 `subagent init` 的 `allowed_context` 与 `expected_output` 把研究上下文 ID、证据位置和当前指纹交给唯一的 `cowork-check`；终审要读取既有证据、比对当前指纹并独立核验覆盖、关键命令和当前差异，缺项、冲突、过期或指纹不符时补查或阻断。复用专项证据不转移终审责任；`cowork-research` 尝试提交正式回执会被 `REVIEW-RECEIPT-003` 拒绝，且不得写入 `review.jsonl`。
+- 单签与关闭：同一绑定的 `cowork-check` 上下文只能写一条回执，`pass` 和 `fail` 都消耗签发权；回执已写入后的改判或重新审查要创建新的独立 checker 上下文。写入前被拒（如指纹过期 `REVIEW-RECEIPT-009`、研究交接未完成或同任务 research/implement 未收口 `REVIEW-RECEIPT-010`）不消耗签发权，原因解决后同一绑定上下文可以重试。签发前会重算当前指纹（账本读取、回执序列化后再复算一次，落盘前生效），并检查 `allowed_context` 中每个研究 ID 已绑定本任务、已关闭且最新证据带相同 `changedFingerprint`；本任务所有 `cowork-research` 与 `cowork-implement` 上下文也必须已真实关闭（`closed` 且带 `closed_at`），无论 checker 是否在 `allowed_context` 声明过，未收口即由 `REVIEW-RECEIPT-010` 阻断签发。完成阶段再对本任务全部 runtime context 做最终收口检查，失败由 `LIFECYCLE-REVIEW-007` 报出。严格非 Tiny 任务完成前，必须关闭本任务全部 runtime context；仅更新状态而没有 `closed_at` 不算关闭。
+- 复杂值走标准输入：Windows 下用 `subagent check-review ... --findings-stdin` 传严格 UTF-8 JSON 发现数组，用 `subagent evidence <id> --note-stdin --changed-fingerprint <fp>` 传研究备注和指纹。两者都接受可选 BOM，拒绝空值、`NaN`/`Infinity`、孤立 UTF-16 代理项、非法编码、错误结构和与旧参数混用，失败不写入且不留下临时文件；`--finding` 与 `--note` 仍兼容。
 - 跨 worktree 没有运行期互斥：运行时锁只保护单个工作区（见上文），冲突靠分支与租约约定处理。
 
 ## executor 与 assignee
