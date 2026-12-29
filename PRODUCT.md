@@ -41,8 +41,11 @@ cowork-flow is not a coding agent, model, task execution engine, or project scaf
 - Name: `cowork-flow`. Brand mark `site/assets/mark.svg` keeps its independent `#c23a18` stroke so it remains visible on both themes.
 - Voice: direct, concrete, engineering-minded; describe mechanisms and evidence rather than grand promises. Chinese is the primary site language with an equivalent English page.
 - Confirmed by the user on 2026-12-28: “重新设计下 github page页面，去除ai味” (redesign the GitHub Pages site and remove the AI-flavored look).
+- Confirmed by the user on 2026-12-29: the replacement “engineering submittal drawing set” still felt unattractive (“这个page页面的风格我还是觉得不好看，希望你重新设计下”), so the site must leave that visual world entirely rather than polish it.
 - Inferred constraint for this redesign: keep product facts, required sections, host list, commands, bilingual parity, and existing interactive/offline contracts; replace the visual world and narrative arrangement rather than patching the old one.
-- Anti-reference: the previous dark-green ground, orange route line, stacked rounded cards, and generic AI landing-page slogans are evidence of what to leave behind. Avoid gradient text, glassmorphism/glow, icon-card grids, metric-hero templates, fake dashboards, and interchangeable marketing copy.
+- Anti-reference: the earlier dark-green ground, orange route line, stacked rounded cards, and generic AI landing-page slogans are evidence of what to leave behind. Avoid gradient text, glassmorphism/glow, icon-card grids, metric-hero templates, fake dashboards, and interchangeable marketing copy.
+- Anti-reference from the 2026-12-29 rejection: cold drafting-paper ground, engineering frames/title blocks/sheet numbers, oversized heavy Chinese sans headlines on a yellow highlighter slab, dense all-caps engineering labels, and a tilted red stamp carrying the hero. Do not inherit those tokens, components, or vocabulary.
+- Agreed replacement world for the next build: **Clothbound Field Ledger** — a deep ultramarine clothbound cover over a cold linen desk, warm uncoated paper pages, a vermilion ribbon marking the live page, five restrained color-registration plates for task stages, editorial serif display type, humanist sans UI, soft paper depth, and a single vermilion receipt seal used sparingly.
 
 ## Evidence on Hand
 
@@ -71,5 +74,5 @@ cowork-flow is not a coding agent, model, task execution engine, or project scaf
 
 ## Interview Status
 
-- Structured user-input probing was attempted in this session and returned `request_user_input is unavailable in Default mode`.
-- Therefore the primary audience, preservation boundary, and “AI-flavored” negatives are inferred from the repository plus the user’s explicit brief; they are labeled as inferred above rather than presented as answered interview facts.
+- Structured user-input probing returned `request_user_input is unavailable in Default mode` in the preceding design session.
+- Therefore the primary audience, preservation boundary, and “AI-flavored” negatives are inferred from the repository plus the user's explicit briefs and the 2026-12-29 rejection; they are labeled as inferred above rather than presented as answered interview facts.

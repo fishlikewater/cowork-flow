@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="cowork-flow">
   <title>cowork-flow</title>
-  <rect x="1.25" y="1.25" width="21.5" height="21.5" fill="#eef0eb" stroke="#111c22" stroke-width="1.5"/>
-  <path d="M4.8 7.4h7.7M4.8 11.4h5.2M4.8 15.4h4.1" fill="none" stroke="#111c22" stroke-width="1.35" stroke-linecap="square"/>
-  <path d="M12.9 14.7l2.1 2.1 4.3-5.2" fill="none" stroke="#c23a18" stroke-width="2.35" stroke-linecap="square" stroke-linejoin="miter"/>
-  <path d="M18 4.5v3.1M16.45 6.05h3.1" fill="none" stroke="#c23a18" stroke-width="1.2"/>
+  <rect x="1.25" y="1.25" width="21.5" height="21.5" rx="4.4" fill="#fbf6ea" stroke="#1b2428" stroke-width="1.5"/>
+  <path d="M6.2 6.4h4.3" fill="none" stroke="#255fa8" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M6.2 9.9h11.6M6.2 13.3h8.3" fill="none" stroke="#1b2428" stroke-width="1.35" stroke-linecap="round"/>
+  <path d="M9.6 17.3l2.2 1.9 4.6-5.2" fill="none" stroke="#c23a18" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
