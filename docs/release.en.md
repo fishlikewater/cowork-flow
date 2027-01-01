@@ -41,7 +41,7 @@ npm run test:template:full
 | `npm run release -- minor --no-publish` | Finish the version, commit, and tag, push the commit and tag, but do not run `npm publish`; CI publishes |
 | `npm run release -- --dry-run` | Run the pre-release checks and stop before the version bump |
 
-`npm run release` runs a local pre-flight that only proves what only a local checkout knows: self-instance drift (`release-gates`, the `sync --force` and `AGENTS.md` guards), mirror hygiene (`source:refresh`), packaging composition (`pack:check`), and the fast smoke suites (`test:fast`, `test:template`). The full test matrix (pytest, `test:node:full`, `test:template:full`) runs in parallel on GitHub Actions against the release commit, and the publish workflow gates npm on a green CI run. For a full local proof, run `npm run release:check` manually.
+The local pre-flight for `npm run release` only proves what only a local checkout knows: self-instance drift (`release-gates`, the `sync --force` and `AGENTS.md` guards), mirror hygiene (`source:refresh`), packaging composition (`pack:check`), and the fast smoke suites (`test:fast`, `test:template`). For a full local proof, run `npm run release:check` manually: it runs `test:node:full`, `test:template:full`, and `python -m pytest -q` serially, followed by `pack:check` and `release-gates`. CI on every push and pull request instead runs the Node full suite, template full suite, and pytest in three independent Ubuntu jobs in parallel; each route runs `pack:check` in the same workspace after its tests pass, the Node route then runs `release-gates`, and the stable `test` aggregator passes only when all three results are `success` — failure, cancellation, a skip, or a missing result blocks it.
 
 `--dry-run` is not a read-only command. It first requires a clean Git worktree and index, then runs `source:refresh` and `sync --force`, so it may refresh ignored runtime copies in the repository and temporarily overwrite and then restore `AGENTS.md`. It does not change version files, commit, tag, or publish; if local changes exist when the check starts, the script stops before any refresh.
 
@@ -69,19 +69,21 @@ We recommend letting GitHub Actions run `npm publish`:
    git push origin v<v>
    ```
 
-2. Pushing the tag triggers `.github/workflows/publish.yml`. After the Ubuntu and Windows verification jobs pass, the workflow publishes only from the existing `v<version>` tag and verifies that the tag, `package.json`, and `template/.cowork-flow/.version` agree on the version.
+2. Pushing a `v<version>` tag triggers CI. Only after that CI run on the tag push completes successfully does `.github/workflows/publish.yml` start through `workflow_run`; `verify-ubuntu` and `verify-windows` each check out that tag and run `npm run release:check` as an independent re-verification. Only when both verification jobs pass does `publish` check that the tag, `package.json`, and `template/.cowork-flow/.version` agree and publish.
 
-3. If you want release notes for this tag, create them manually (not required for publishing):
+3. `.github/workflows/publish.yml` also accepts `release` `published` events (with a non-empty tag) and `workflow_dispatch` with a `ref` input as independent entry points: they do not wait for a successful prior CI `workflow_run`, but they still run `npm run release:check` on both Ubuntu and Windows first, and `publish` still verifies the referenced `v<version>` tag. To create a GitHub Release for the tag, run manually (not required for publishing):
 
    ```bash
    gh release create v<v>
    ```
 
+   Creating the Release triggers that `release` entry, which re-runs both platform checks; it skips publishing when the version already exists on npm.
+
 Do not run `gh release create` while the tag does not exist on the remote, or GitHub may create the tag from the latest commit on the default branch and point the release at the wrong commit.
 
-Repeated triggers on the same tag are serialized by the concurrency lock, so they never race; if that version is already published to npm, a repeated run is rejected by npm at the `npm publish` stage, which is expected. To publish again after a failed CI run, rerun with `workflow_dispatch` on the same tag.
+Repeated triggers on the same tag are serialized by the concurrency lock, so they never race; if that version already exists on npm, the check in `publish` skips `npm publish` and succeeds without republishing. To retry after a failed CI run, rerun with `workflow_dispatch` on the same tag; it runs both platform verifications again and then publishes or skips based on whether the version already exists.
 
-Pull requests and releases use the same core gates.
+PR and release verification both require the Node full suite, template full suite, pytest, `pack:check`, and `release-gates` to pass. CI splits the three test suites into independent Ubuntu jobs and runs the packaging checks in each job's workspace; the publish workflow instead runs `npm run release:check` once on Ubuntu and once on Windows.
 
 Release credentials use **Trusted Publishing**: the publish job declares `id-token: write`, hands a GitHub OIDC token to npm in exchange for short-lived credentials, and no long-lived token is stored in the repository. Register it on the npm package page (Settings → Trusted Publishers), declaring the repository `fishlikewater/cowork-flow` and the workflow file `publish.yml`.
 

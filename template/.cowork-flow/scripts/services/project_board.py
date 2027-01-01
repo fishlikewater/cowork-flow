@@ -17,7 +17,12 @@ from typing import Any
 from infra import git_snapshot
 from infra.paths import DIR_ARCHIVE, DIR_TASKS, DIR_WORKFLOW, FILE_TASK_JSON, get_tasks_dir
 from services import task_board, task_lease
-from services.ac_evidence import coverage_summary, read_decision_anchor, read_evidence
+from services.ac_evidence import (
+    evidence_coverage,
+    evidence_freshness,
+    read_decision_anchor,
+    read_evidence,
+)
 from services.decision_anchor_schema import parse_decision_anchor
 from services.fact_view import file_scope_whitelist, task_data
 from services.review_receipt import read_review_receipts
@@ -77,23 +82,24 @@ def _latest_review_summary(task_dir: Path) -> dict[str, Any]:
 def _build_task_card(
     repo_root: Path,
     task_dir: Path,
+    data: dict[str, Any],
     *,
     archived: bool,
     archived_month: str | None = None,
     bound_paths: set[str] | None = None,
-) -> dict[str, Any] | None:
-    data = task_data(task_dir)
-    if not data:
-        return None
+) -> dict[str, Any]:
     meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
     anchor = _anchor_facts(task_dir)
     evidence_records = read_evidence(task_dir)
     scope_entries = file_scope_whitelist(repo_root, task_dir)
     if archived:
+        acceptance = anchor["acceptance"]["items"]
         board_cols: dict[str, Any] = {
             "executor": data.get("executor"),
             "ownerSessionActive": False,
-            "evidenceCoverage": coverage_summary(task_dir),
+            "evidenceCoverage": (
+                evidence_coverage(acceptance, evidence_records) if acceptance else None
+            ),
             "lease": None,
             "blocked": False,
             "blockedBy": [],
@@ -158,24 +164,62 @@ def _discover_archive_dirs(repo_root: Path) -> list[tuple[str | None, Path]]:
     return found
 
 
-def _archive_sort_key(card: dict[str, Any]) -> tuple[str, str, str]:
-    completed = str(card.get("completedAt") or card.get("createdAt") or "")
-    month = str(card.get("archivedMonth") or "")
-    return (completed, month, str(card.get("name") or ""))
+def _archive_sort_key(entry: tuple[str | None, Path, dict[str, Any]]) -> tuple[str, str, str]:
+    month, task_dir, data = entry
+    completed = str(data.get("completedAt") or data.get("createdAt") or "")
+    return (completed, month or "", str(data.get("name") or task_dir.name))
 
 
 def _matches_filters(
-    card: dict[str, Any],
+    data: dict[str, Any],
     *,
-    status_filter: str | None,
+    status_filter: str | None = None,
     assignee_filter: str | None,
-    apply_status: bool,
 ) -> bool:
-    if apply_status and status_filter and card["status"] != status_filter:
+    if status_filter and str(data.get("status") or "unknown") != status_filter:
         return False
-    if assignee_filter and card.get("assignee") != assignee_filter:
-        return False
-    return True
+    return not assignee_filter or data.get("assignee") == assignee_filter
+
+
+def _active_cards(
+    root: Path, status_filter: str | None, assignee_filter: str | None
+) -> list[dict[str, Any]]:
+    tasks_dir = get_tasks_dir(root)
+    bound_paths = task_board.bound_task_paths(root)
+    active = []
+    for name in sorted(TaskTreeService(root).active_nodes()):
+        task_dir = tasks_dir / name
+        data = task_data(task_dir)
+        if data and _matches_filters(
+            data, status_filter=status_filter, assignee_filter=assignee_filter
+        ):
+            active.append(
+                _build_task_card(root, task_dir, data, archived=False, bound_paths=bound_paths)
+            )
+    return active
+
+
+def _archive_cards(
+    root: Path, archive_limit: int | None, assignee_filter: str | None
+) -> tuple[list[dict[str, Any]], int]:
+    candidates = []
+    for month, task_dir in _discover_archive_dirs(root):
+        data = task_data(task_dir)
+        if data and _matches_filters(data, assignee_filter=assignee_filter):
+            candidates.append((month, task_dir, data))
+    candidates.sort(key=_archive_sort_key, reverse=True)
+    limit = len(candidates) if archive_limit is None else max(0, archive_limit)
+    return [
+        _build_task_card(root, task_dir, data, archived=True, archived_month=month)
+        for month, task_dir, data in candidates[:limit]
+    ], len(candidates)
+
+
+def _attach_evidence_freshness(root: Path, cards: list[dict[str, Any]]) -> None:
+    digests: dict[Path, str | None] = {}
+    for card in cards:
+        evidence = card["evidence"]
+        evidence["freshness"] = evidence_freshness(root, evidence["records"], digests=digests)
 
 
 def _build_summary(
@@ -206,47 +250,9 @@ def build_project_board(
 ) -> dict[str, Any]:
     """Assemble the read-only project board snapshot."""
     root = Path(repo_root)
-    tasks_dir = get_tasks_dir(root)
-    bound_paths = task_board.bound_task_paths(root)
-    nodes = TaskTreeService(root).active_nodes()
-
-    active: list[dict[str, Any]] = []
-    for name in sorted(nodes):
-        card = _build_task_card(
-            root,
-            tasks_dir / name,
-            archived=False,
-            bound_paths=bound_paths,
-        )
-        if card and _matches_filters(
-            card,
-            status_filter=status_filter,
-            assignee_filter=assignee_filter,
-            apply_status=True,
-        ):
-            active.append(card)
-
-    all_archived: list[dict[str, Any]] = []
-    for month, archive_dir in _discover_archive_dirs(root):
-        card = _build_task_card(
-            root, archive_dir, archived=True, archived_month=month
-        )
-        if card and _matches_filters(
-            card,
-            status_filter=status_filter,
-            assignee_filter=assignee_filter,
-            apply_status=False,
-        ):
-            all_archived.append(card)
-    all_archived.sort(key=_archive_sort_key, reverse=True)
-
-    archived_total = len(all_archived)
-    if archive_limit is None:
-        archived_shown = all_archived
-    elif archive_limit <= 0:
-        archived_shown = []
-    else:
-        archived_shown = all_archived[:archive_limit]
+    active = _active_cards(root, status_filter, assignee_filter)
+    archived_shown, archived_total = _archive_cards(root, archive_limit, assignee_filter)
+    _attach_evidence_freshness(root, active + archived_shown)
 
     return {
         "schemaVersion": SCHEMA_VERSION,

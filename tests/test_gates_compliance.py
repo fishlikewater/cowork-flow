@@ -21,7 +21,7 @@ from services.lifecycle_checks import (  # noqa: E402
     compute_change_fingerprint,
 )
 from services.review_receipt import REVIEW_FILE  # noqa: E402
-from services.workflow_runtime import RuntimeContextService  # noqa: E402
+from services.workflow_runtime import RuntimeContextError, RuntimeContextService  # noqa: E402
 
 
 REVIEW_PREFIX = "LIFECYCLE-REVIEW-"
@@ -285,7 +285,10 @@ class ReviewReceiptGateTest(_StrictTaskFixture):
     def test_strict_failing_receipt_blocks_completion(self) -> None:
         self._record_receipt(result="fail")
 
-        self.assertEqual(["LIFECYCLE-REVIEW-002"], self._review_issues())
+        result = LifecycleCheckRunner(self.root).complete(self.task_dir)
+        issues = [issue for issue in result.issues if issue.code.startswith(REVIEW_PREFIX)]
+        self.assertEqual(["LIFECYCLE-REVIEW-002"], [issue.code for issue in issues])
+        self.assertIn("repair and freeze a new version", issues[0].message)
 
     def test_strict_passing_receipt_allows_completion(self) -> None:
         self._record_receipt()
@@ -382,14 +385,25 @@ class ReviewReceiptGateTest(_StrictTaskFixture):
 
         self.assertEqual(["LIFECYCLE-REVIEW-006"], self._review_issues())
 
-    def test_independent_checker_context_can_replace_an_earlier_receipt(self) -> None:
+    def test_independent_checker_cannot_replace_same_version_receipt(self) -> None:
         self._record_receipt()
         RuntimeContextService(self.root).close(CHECKER_CONTEXT_ID)
-        second_context = self._ensure_named_checker_context("rtx_gate_fixture_2")
-        self._record_receipt(context_id=second_context)
-        RuntimeContextService(self.root).close(second_context)
-
+        with self.assertRaisesRegex(RuntimeContextError, "already has a final review"):
+            self._ensure_named_checker_context("rtx_gate_fixture_2")
+        RuntimeContextService(self.root).close("rtx_gate_fixture_2")
         self.assertEqual([], self._review_issues())
+
+    def test_legacy_duplicate_version_receipts_block_completion(self) -> None:
+        self._record_receipt()
+        RuntimeContextService(self.root).close(CHECKER_CONTEXT_ID)
+        ledger = self.task_dir / REVIEW_FILE
+        receipt = json.loads(ledger.read_text(encoding="utf-8"))
+        earlier = dict(receipt, id="rr-earlier", contextId="rtx_earlier")
+        ledger.write_text(
+            json.dumps(earlier) + "\n" + json.dumps(receipt) + "\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(["LIFECYCLE-REVIEW-006"], self._review_issues())
 
     def test_open_context_from_another_task_does_not_block_completion(self) -> None:
         self._record_receipt()

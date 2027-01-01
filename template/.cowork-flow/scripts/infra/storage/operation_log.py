@@ -67,7 +67,7 @@ class OperationLog:
                 record = self.state_store.load(path).data
             except StateStoreError:
                 raise
-            if record.get("phase") not in FINAL_PHASES:
+            if record.get("phase") not in FINAL_PHASES or record.get("cleanup_pending"):
                 records.append(record)
         return tuple(records)
     def pending_facts(self) -> tuple[dict, ...]:

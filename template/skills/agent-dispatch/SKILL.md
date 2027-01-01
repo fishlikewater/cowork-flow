@@ -43,37 +43,63 @@ Use this Skill only inside fixed subagents such as `cowork-implement`,
 
 ## Role Outputs
 
-- `cowork-implement`: report changed files, acceptance IDs, verification
-  commands, and spec updates or why none were needed.
+- `cowork-implement`: report changed files, acceptance IDs, exact verification
+  commands with working directories, exit codes, key raw output or accessible
+  artifacts (including failures and skips), and spec updates or why none were
+  needed.
 - `cowork-check`: before judging, read the specialist runtime evidence handed
   off through `allowed_context` / `expected_output` (or by context ID with
-  `subagent status <id>`), including artifacts, coverage, and frozen
-  `changeFingerprint`. Independently verify its coverage, key commands,
+  `subagent status <id>`), including actual executor, artifacts, coverage, and
+  frozen `changeFingerprint`. Independently verify its coverage, key commands,
   artifacts, and the current diff against the current `changeFingerprint`; do
   not redo trustworthy same-version specialist checks from scratch, and do not
-  trust only a main-session summary. You own independent judgment for every
-  acceptance criterion and applicable spec. Only one bound `cowork-check`
+  trust only a main-session summary. Apply `task-review`'s `Reuse`,
+  `Rerun`, and `Block` decisions to each verification item. Independently judge
+  every acceptance criterion and applicable spec against the current diff and
+  applicable requirements, including cross-module counterexamples; report the
+  specific uncovered requirement when tests pass but leave a business
+  counterexample or required assertion unproved. Only one bound `cowork-check`
   signs the complete round via `subagent check-review`; missing, conflicting,
   stale, or mismatched-fingerprint evidence must be supplemented or block, and
   any changed version must be re-frozen with affected evidence refreshed
-  before signing. A bound checker context may write at most one receipt;
-  `fail` and `pass` both consume that slot, so a changed judgment or re-review
-  after a receipt has been written requires a newly bound checker context. A
-  refusal before writing (a stale fingerprint, an unfinished declared research
-  handoff, or an unclosed same-task research/implement context) leaves the
-  slot unused, so the same context may retry. A stale fingerprint is
-  `REVIEW-RECEIPT-009`; research handoff and same-task work closure are
-  `REVIEW-RECEIPT-010`. The completion gate re-checks every runtime context of
-  the task with `LIFECYCLE-REVIEW-007`. Close every runtime context for the
-  task after the final receipt before completing a strict non-Tiny task.
-  Report findings, resolutions, test intent review, machine gate review, and
-  Definition of Done coverage.
-- `cowork-research`: deliver read-only evidence, never a receipt. For each
-  assigned coverage ID and path or clause, report actual commands, exit codes,
-  key raw output, files with line numbers, counterexamples, and uncertainty,
-  plus any recommended next action, not conclusion-only summaries. A research
-  receipt submission is rejected with `REVIEW-RECEIPT-003`; it must leave no
-  `review.jsonl` entry on disk.
+  before signing. When available evidence is insufficient and cannot be safely
+  supplemented, block and do not spawn subagents. A bound checker context may
+  write at most one receipt; `fail` and `pass` both consume that slot, so a
+  changed judgment or re-review after a receipt has been written requires a
+  newly bound checker context after a repair and new fingerprint. Close an unsigned checker before replacing it; list current research IDs in structured allowed_context. A refusal before writing (a stale fingerprint,
+  an unfinished declared research handoff, or an unclosed same-task
+  research/implement context) leaves the slot unused, so the same context may
+  retry. A stale fingerprint is `REVIEW-RECEIPT-009`; research handoff and
+  same-task work closure are `REVIEW-RECEIPT-010`. The completion gate
+  re-checks every runtime context of the task with `LIFECYCLE-REVIEW-007`.
+  Close every runtime context for the task after the final receipt before
+  completing a strict non-Tiny task. Report findings, resolutions, test intent
+  review, machine gate review, Definition of Done coverage, and each
+  verification item's decision and provenance (`self-executed`, `verified
+  reference`, or `rerun` and reason), never presenting a cited result as
+  self-executed. Independent checker dispatch: the main session creates the
+  runtime context and dispatches an independent `cowork-check` subagent; that
+  child binds the context and alone runs `subagent check-review`. The main
+  session must not bind itself as the checker or sign on its behalf. Skipping
+  specialist research on a single-dimension task never skips this independent
+  checker dispatch. Runtime checks binding, one final receipt per task fingerprint,
+  fingerprint, declared handoff, and closure; it does not automatically prove
+  dispatch origin. Reuse applies only to results produced under the current
+  frozen fingerprint; after any fingerprint change, re-freeze and obtain
+  evidence matching the new fingerprint, never relabeling results from an
+  earlier version.
+- `cowork-research`: deliver read-only evidence only, never a receipt or an
+  acceptance pass/fail judgment. For each assigned coverage ID and path or
+  clause, report actual commands, exit codes, key raw output, files with line
+  numbers, counterexamples, and uncertainty, plus the actual executor
+  (`self-executed` or `verified reference`), frozen `changeFingerprint`, exact
+  commands and working directories, relevant runtime/tool versions and
+  result-affecting configuration, coverage, and accessible artifacts (including
+  failures and skips), not conclusion-only summaries. A research receipt
+  submission is rejected with `REVIEW-RECEIPT-003`; it must leave no
+  `review.jsonl` entry on disk. If the assignment names another executor for a
+  required command, do not run that command yourself; verify the provided raw
+  result or report the item as pending, never rerun it for corroboration.
 
 For complex findings and evidence notes on Windows, use the structured stdin
 forms `subagent check-review ... --findings-stdin` and `subagent evidence <id>

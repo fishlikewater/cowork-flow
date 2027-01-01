@@ -457,6 +457,18 @@ def _matching_snapshot(
     return snapshot
 
 
+def _evidence_facts(
+    repo_root: Path, task_dir: Path, acceptance: list[dict[str, Any]]
+) -> tuple[dict[str, Any] | None, list[dict[str, str]]]:
+    try:
+        from services.ac_evidence import evidence_coverage, evidence_freshness, read_evidence
+    except Exception:
+        return None, []
+    records = read_evidence(task_dir)
+    coverage = evidence_coverage(acceptance, records) if acceptance else None
+    return coverage, evidence_freshness(repo_root, records)
+
+
 def build_fact_view(repo_root: Path, task_dir: Path) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     task_dir = task_dir.resolve()
@@ -475,14 +487,9 @@ def build_fact_view(repo_root: Path, task_dir: Path) -> dict[str, Any]:
     else:
         anchor = {"exists": False}
 
-    evidence_coverage: dict[str, Any] | None = None
-    if anchor.get("acceptanceCriteria"):
-        try:
-            from services.ac_evidence import coverage_summary
-
-            evidence_coverage = coverage_summary(task_dir)
-        except Exception:
-            evidence_coverage = None
+    coverage, freshness = _evidence_facts(
+        repo_root, task_dir, anchor.get("acceptanceCriteria", [])
+    )
 
     meta = task.get("meta") if isinstance(task, dict) else None
     plan_file = meta.get("planFile") if isinstance(meta, dict) else None
@@ -497,7 +504,8 @@ def build_fact_view(repo_root: Path, task_dir: Path) -> dict[str, Any]:
         "taskPath": rel_task,
         "task": task,
         "decisionAnchor": anchor,
-        "evidenceCoverage": evidence_coverage,
+        "evidenceCoverage": coverage,
+        "evidenceFreshness": freshness,
         "plan": plan,
         "whitelist": file_scope_whitelist(repo_root, task_dir),
         "sessions": _bound_sessions(repo_root, rel_task),

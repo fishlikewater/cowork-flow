@@ -7,6 +7,7 @@ import errno
 import json
 import math
 import os
+import tempfile
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -110,6 +111,8 @@ class StateStore:
         *,
         expected_revision: int | None,
         operation_id: str,
+        expected_data: dict | None = None,
+        expected_operation_id: str | None = None,
     ) -> StateSnapshot:
         target = Path(path)
         ensure_runtime_gitignore(target)
@@ -124,6 +127,14 @@ class StateStore:
                     "operation id was already used with different state",
                 )
             self._check_revision(target, current, expected_revision)
+            if expected_data is not None and current.data != expected_data:
+                raise StateStoreError(
+                    "STATE-CONFLICT-001", target, "state content changed before replacement"
+                )
+            if expected_operation_id is not None and current.operation_id != expected_operation_id:
+                raise StateStoreError(
+                    "STATE-CONFLICT-001", target, "state identity changed before replacement"
+                )
 
             next_revision = current.revision + 1
             persisted = dict(data)
@@ -146,6 +157,8 @@ class StateStore:
         path: str | Path,
         *,
         expected_revision: int | None,
+        expected_data: dict | None = None,
+        expected_operation_id: str | None = None,
     ) -> bool:
         target = Path(path)
         with self.lock(target):
@@ -153,6 +166,14 @@ class StateStore:
             if not current.exists:
                 return False
             self._check_revision(target, current, expected_revision)
+            if expected_data is not None and current.data != expected_data:
+                raise StateStoreError(
+                    "STATE-CONFLICT-001", target, "state content changed before deletion"
+                )
+            if expected_operation_id is not None and current.operation_id != expected_operation_id:
+                raise StateStoreError(
+                    "STATE-CONFLICT-001", target, "state identity changed before deletion"
+                )
             try:
                 target.unlink()
             except OSError as error:
@@ -408,38 +429,34 @@ class StateStore:
         target.parent.mkdir(parents=True, exist_ok=True)
         lock_path = self.lock_path_for(target)
         deadline = time.monotonic() + self.lock_timeout_seconds
-        lock_handle = None
-        while lock_handle is None:
-            try:
-                lock_handle = lock_path.open("x", encoding="utf-8")
-                self._write_lock_payload(lock_handle, target)
-            except FileExistsError as error:
-                if time.monotonic() >= deadline:
-                    raise StateStoreError(
-                        "STATE-LOCK-001",
-                        target,
-                        "timed out waiting for state lock",
-                    ) from error
-                time.sleep(self.lock_poll_seconds)
-            except OSError as error:
-                if lock_handle is not None:
-                    try:
-                        lock_handle.close()
-                    except OSError:
-                        pass
-                    try:
-                        lock_path.unlink(missing_ok=True)
-                    except OSError:
-                        pass
-                raise StateStoreError(
-                    "STATE-LOCK-001",
-                    target,
-                    "state lock could not be created",
-                ) from error
+        candidate = None
+        try:
+            descriptor, candidate = tempfile.mkstemp(prefix=f".{target.name}.lock-", dir=target.parent)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                self._write_lock_payload(stream, target)
+            while True:
+                try:
+                    os.link(candidate, lock_path)
+                    break
+                except FileExistsError as error:
+                    if time.monotonic() >= deadline:
+                        raise StateStoreError(
+                            "STATE-LOCK-001", target, "timed out waiting for state lock"
+                        ) from error
+                    time.sleep(self.lock_poll_seconds)
+        except OSError as error:
+            raise StateStoreError(
+                "STATE-LOCK-001", target, "state lock could not be created"
+            ) from error
+        finally:
+            if candidate is not None:
+                try:
+                    Path(candidate).unlink(missing_ok=True)
+                except OSError:
+                    pass
         try:
             yield
         finally:
-            lock_handle.close()
             try:
                 lock_path.unlink(missing_ok=True)
             except OSError:

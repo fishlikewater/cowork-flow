@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import wraps
 from pathlib import Path
 from uuid import uuid4
 
@@ -108,6 +109,18 @@ class RuntimeContextInitResult:
     logical_context_key: str
 
 
+def _serialized_write(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        try:
+            with self.transaction():
+                return method(self, *args, **kwargs)
+        except StateStoreError as error:
+            raise RuntimeContextError(error.code, error.detail) from error
+
+    return wrapped
+
+
 class RuntimeContextService:
     """Coordinate runtime-context and session state through one UoW."""
 
@@ -121,6 +134,9 @@ class RuntimeContextService:
         self.repo_root = Path(repo_root)
         self.state_store = state_store or StateStore()
         self.fault_injector = fault_injector
+
+    def transaction(self):
+        return self.state_store.lock(sessions_dir(self.repo_root).parent / "context-transaction")
 
     def recover(self) -> tuple[str, ...]:
         try:
@@ -139,6 +155,7 @@ class RuntimeContextService:
         snapshot = self._load(runtime_context_id)
         return snapshot.data if snapshot.exists else {}
 
+    @_serialized_write
     def initialize(
         self,
         runtime_context_id: str,
@@ -338,6 +355,7 @@ class RuntimeContextService:
             contexts.append(context)
         return contexts
 
+    @_serialized_write
     def update(
         self,
         runtime_context_id: str,
@@ -378,6 +396,7 @@ class RuntimeContextService:
             ) from error
         return context
 
+    @_serialized_write
     def evidence(
         self,
         runtime_context_id: str,
@@ -396,6 +415,7 @@ class RuntimeContextService:
         if not snapshot.exists:
             return None
         context = dict(snapshot.data)
+        self._require_open_review_version(context, changed_fingerprint)
         entries = context.get("evidence")
         entries = list(entries) if isinstance(entries, list) else []
         entries.append(
@@ -427,6 +447,36 @@ class RuntimeContextService:
             ) from error
         return context
 
+    def _require_open_review_version(
+        self, context: dict, changed_fingerprint: str | None
+    ) -> None:
+        if context.get("agent_type") != "cowork-research":
+            return
+        task_dir = self._normalized_task_dir(str(context.get("task_dir") or ""))
+        if task_dir is None:
+            return
+        from services.lifecycle_checks import compute_change_fingerprint
+        from services.review_receipt import (
+            REVIEW_FILE,
+            ReviewReceiptError,
+            _parse_receipts,
+            _read_ledger,
+            _require_unsigned_version,
+        )
+
+        try:
+            records = _parse_receipts(_read_ledger(task_dir / REVIEW_FILE))
+            if records:
+                if changed_fingerprint:
+                    _require_unsigned_version(records, changed_fingerprint.strip())
+                _require_unsigned_version(
+                    records, compute_change_fingerprint(self.repo_root, task_dir)
+                )
+        except ReviewReceiptError as error:
+            raise RuntimeContextError(error.code, error.detail) from error
+        except (OSError, UnicodeDecodeError) as error:
+            raise RuntimeContextError("RUNTIME-EVIDENCE-001", str(error)) from error
+
     def _evidence_entry(
         self,
         *,
@@ -441,7 +491,39 @@ class RuntimeContextService:
             entry["changedFingerprint"] = changed_fingerprint.strip()
         return entry
 
+    @_serialized_write
     def bind(
+        self,
+        runtime_context_id: str,
+        host_context_key: str,
+    ) -> dict | None:
+        from services.review_receipt import (
+            REVIEW_FILE,
+            ReviewReceiptError,
+            validate_checker_binding,
+        )
+
+        context = self.load(runtime_context_id)
+        if context.get("agent_type") != "cowork-check" or context.get("status") == "closed":
+            return self._bind(runtime_context_id, host_context_key)
+        if self._bind_holds(context, host_context_key):
+            return context
+        task_dir = self._normalized_task_dir(str(context.get("task_dir") or ""))
+        if task_dir is None:
+            raise RuntimeContextError("RUNTIME-BIND-002", "checker has no task directory")
+        try:
+            with self.state_store.lock(task_dir / REVIEW_FILE):
+                context = self.load(runtime_context_id)
+                if self._normalized_task_dir(str(context.get("task_dir") or "")) != task_dir:
+                    raise RuntimeContextError("RUNTIME-BIND-002", "checker task changed during binding")
+                validate_checker_binding(self, runtime_context_id, context)
+                return self._bind(runtime_context_id, host_context_key)
+        except ReviewReceiptError as error:
+            raise RuntimeContextError(error.code, error.detail) from error
+        except StateStoreError as error:
+            raise RuntimeContextError(error.code, error.detail) from error
+
+    def _bind(
         self,
         runtime_context_id: str,
         host_context_key: str,
@@ -504,11 +586,33 @@ class RuntimeContextService:
             "runtime-context-bind",
         )
         unit.replace(self._session_path(host_context_key), session)
+        host_claim = unit.mutations[-1]
+        if host_claim.before_exists and (
+            host_claim.before.get(FIELD_SCOPE) != SCOPE_SUBAGENT
+            or host_claim.before.get(FIELD_RUNTIME_CONTEXT_ID) != runtime_context_id
+        ):
+            raise RuntimeContextError(
+                "RUNTIME-BIND-001", "host session belongs to another context"
+            )
         unit.replace(context_path, updated)
         self._commit(unit)
         return updated
 
+    @_serialized_write
     def close(self, runtime_context_id: str) -> bool:
+        from services.review_receipt import REVIEW_FILE
+
+        context = self.load(runtime_context_id)
+        task_dir = self._normalized_task_dir(str(context.get("task_dir") or ""))
+        if context.get("agent_type") != "cowork-check" or task_dir is None:
+            return self._close(runtime_context_id)
+        try:
+            with self.state_store.lock(task_dir / REVIEW_FILE):
+                return self._close(runtime_context_id)
+        except StateStoreError as error:
+            raise RuntimeContextError(error.code, error.detail) from error
+
+    def _close(self, runtime_context_id: str) -> bool:
         self.recover()
         context_path = runtime_context_path(
             self.repo_root,
@@ -522,7 +626,10 @@ class RuntimeContextService:
 
         session_paths: list[Path] = []
         if isinstance(bound_context_key, str) and bound_context_key.strip():
-            session_paths.append(self._session_path(bound_context_key))
+            host_path = self._session_path(bound_context_key)
+            owner = self._load_path(host_path).data.get(FIELD_RUNTIME_CONTEXT_ID)
+            if not owner or owner == runtime_context_id:
+                session_paths.append(host_path)
         logical_path = self._session_path(
             logical_subagent_context_key(runtime_context_id)
         )
@@ -551,6 +658,7 @@ class RuntimeContextService:
         self._commit(unit)
         return True
 
+    @_serialized_write
     def replace(self, runtime_context_id: str, context: dict) -> dict:
         self.recover()
         path = runtime_context_path(self.repo_root, runtime_context_id)
@@ -600,7 +708,20 @@ class RuntimeContextService:
         return (
             context.get("bound_context_key") == host_context_key
             and context.get("status") == "bound"
-            and self._session_path(host_context_key).is_file()
+            and self.owns_host_session(context)
+        )
+
+    def owns_host_session(self, context: dict) -> bool:
+        key = context.get("bound_context_key")
+        if not isinstance(key, str) or not key.strip():
+            return False
+        session = self._load_path(self._session_path(key))
+        return (
+            session.exists
+            and session.data.get(FIELD_SCOPE) in (None, SCOPE_SUBAGENT)
+            and session.data.get("status") in (None, "bound")
+            and session.data.get(FIELD_RUNTIME_CONTEXT_ID)
+            == context.get(FIELD_RUNTIME_CONTEXT_ID)
         )
 
     @staticmethod

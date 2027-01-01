@@ -201,6 +201,7 @@ class BuildFactViewTest(unittest.TestCase):
             {"total": 3, "withEvidence": 0, "missing": ["AC-001", "AC-002", "AC-003"]},
             view["evidenceCoverage"],
         )
+        self.assertEqual([], view["evidenceFreshness"])
         self.assertEqual(2, len(view["decisionAnchor"]["rejectedOptions"]))
         # Directory entries authorize nothing: file-scope only.
         self.assertEqual(
@@ -264,6 +265,25 @@ class BuildFactViewTest(unittest.TestCase):
             {"total": 3, "withEvidence": 1, "missing": ["AC-001", "AC-002"]},
             view["evidenceCoverage"],
         )
+        record, = view["evidenceFreshness"]
+        self.assertEqual("AC-003", record["ac"])
+        self.assertEqual("python3 -m pytest tests/test_fact_view.py -q", record["ref"])
+        self.assertEqual("unresolvable", record["status"])
+
+    def test_evidence_without_declared_acceptance_still_has_diagnostics(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            task_dir = self._make_project(root)
+            (task_dir / "decision-anchor.md").unlink()
+            ref = "not-present.py::test_legacy"
+            (task_dir / "evidence.jsonl").write_text(
+                json.dumps({"ac": "AC-001", "kind": "test", "ref": ref}), encoding="utf-8"
+            )
+            view = build_fact_view(root, task_dir)
+
+        self.assertIsNone(view["evidenceCoverage"])
+        record, = view["evidenceFreshness"]
+        self.assertEqual((ref, "undetermined"), (record["ref"], record["status"]))
 
     def test_missing_anchor_and_plan_degrade(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

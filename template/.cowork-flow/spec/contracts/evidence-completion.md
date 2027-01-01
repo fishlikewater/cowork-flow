@@ -4,9 +4,9 @@
 decision-anchor acceptance criteria (AC) are machine-queryable facts, and the
 completion gate verifies that an evidence record exists for every AC.**
 
-The machine only decides existence facts (AC declared, checkbox state, evidence
-entry present or not); whether one piece of evidence really proves its AC is a
-review judgement.
+The gate only decides existence facts (AC declared, checkbox state, evidence
+entry present or not). File-change diagnostics are separate; whether one piece
+of evidence really proves its AC is a review judgement.
 
 ## Evidence records: `evidence.jsonl`
 
@@ -22,6 +22,7 @@ session or subagent) during implementation; the runtime only reads it:
 | `ac` | yes | the corresponding AC id (`AC-xxx`, matching the decision-anchor) |
 | `kind` | yes | `test` (automated test), `command` (command plus exit code), `manual` (hand-recorded verification) |
 | `ref` | yes | where the evidence points: test file/case, command, or the location of the manual record; a non-empty string |
+| `baselineFingerprint` | no | for a file-backed `test` record, 64 hexadecimal digits representing the SHA-256 of the file's raw bytes at verification time |
 | `note` | no | the core assertion in one sentence |
 | `recordedAt` | no | ISO date |
 | `by` | no | writer session/actor identifier |
@@ -29,6 +30,48 @@ session or subagent) during implementation; the runtime only reads it:
 Malformed rows, missing fields, and unknown `kind` values are skipped by the
 reader (matching the context JSONL tolerance); the gate only looks at valid
 records.
+
+## Read-only file-change diagnostics
+
+When recording a file-backed test, the implementer may calculate and copy its
+baseline at verification time, for example:
+
+```shell
+python -c "from hashlib import sha256; from pathlib import Path; print(sha256(Path('tests/test_ac_evidence.py').read_bytes()).hexdigest())"
+```
+
+The baseline is per file, not per case, and is not the 16-digit review change
+fingerprint. The runtime never creates or backfills it. Missing or invalid
+baselines do not invalidate otherwise valid evidence.
+
+The diagnostic resolves only `kind: test` references naming a single unquoted
+repository-relative file, optionally followed by `::case`, `::Class::case`, or
+a case with a bracketed parameter ID. `./` and both slash styles are accepted;
+the output preserves the original `ref`. Whitespace in the path (including
+its ends), command/list syntax, wildcards, absolute paths and `..` segments
+are not allowed. The resolved target must stay inside the repository and, if
+present, must be a regular file. A reference through a non-directory path
+component is unresolvable. Windows device names are invalid on Windows.
+Nothing runs the selector or command.
+
+| Status | Meaning |
+|---|---|
+| `unresolvable` | Not a file-backed test reference, invalid or ambiguous path/selector, escaping or invalid link, or non-regular target. |
+| `undetermined` | No valid file baseline, or an OS error prevents inspection. No file content is read without a valid baseline. |
+| `missing` | The reference is valid and has a valid baseline, but the file is absent. Without a valid baseline, an otherwise valid missing file is `undetermined`. |
+| `unchanged` | The current file's raw bytes match the recorded SHA-256. This does not mean the test has passed or that the evidence still proves the AC. |
+| `modified` | The raw bytes differ from the recorded SHA-256. |
+
+`run state <task> --json` and MCP `task_state` expose `evidenceFreshness`;
+project board JSON exposes `evidence.freshness` on each visible card. Each is an
+array of `{ac, ref, status, reason}` in valid evidence record order, or `[]`
+when there are no records. Reasons are short codes, not file contents or OS
+exception text. The project board diagnoses only the tasks shown after filtering
+and applying the archive limit. One request hashes each resolved file at most
+once; the next request reads it anew. The terminal board counts the same
+diagnoses without reading files again. Navigation, task lists, injection,
+evidence coverage, review fingerprints and completion gates do not use these
+diagnostics.
 
 ## Completion gate
 

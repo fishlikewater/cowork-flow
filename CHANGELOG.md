@@ -6,6 +6,23 @@
 
 - 暂无。
 
+## [2.11.0] - 2027-01-01
+
+### Added
+
+- **运行时复核交接与唯一终审约束**：`subagent bind` 与 `subagent check-review` 在任务账本锁内校验当前冻结指纹、结构化 `allowed_context` 研究交接、研究上下文真实关闭及匹配证据、同任务同指纹唯一最终回执和未签发替换规则；已签发（pass/fail）后仅新指纹可重新终审，拒绝不写入回执；保留未签发 checker 真实关闭后替换、写前拒绝后原上下文重试和单维度无研究任务的合法路径。新增 `REVIEW-RECEIPT-012`、完成门禁 `LIFECYCLE-REVIEW-006` 与对应错误码、契约和双语技能说明。现有中性 A/B 回放尚未满足预登记推广标准，本次发布不宣称端到端提速或 token 降幅。
+- **Short Review Handoff 与六宿主终审封装**：共享 `task-review`、`cowork-flow` 技能改为默认单终审并只在具体证据缺口触发专项，只缩小可选读取范围，不缩小验收项、适用规范、原始证据与时效要求；Codex、Claude、Kimi Code、OpenCode、Qoder、ZCode 六个宿主 `cowork-check` 封装统一引用该入口，并保留运行时唯一签发、关闭替换与证据复用约束。
+- **证据文件的只读五态诊断**：`state --json`、MCP `task_state` 与项目看板共用 `unchanged`、`modified`、`missing`、`unresolvable`、`undetermined` 逐条诊断；支持可选文件 SHA-256 基线、同一请求内按规范化路径去重，隐藏任务不读取引用文件，不执行引用、不回写证据，也不改变覆盖率、复核指纹或完成门禁。
+- **GitHub Pages 双语站点重设计**：中英文首页、404、主题切换、响应式样式、品牌 mark 与 OG 预览图改为“布面工程台账”视觉语言；全部资源本地化，不依赖外部运行时资源，并保留结构、双语等价、无障碍和部署工作流测试。
+
+### Changed
+
+- **CI Ubuntu 全量验证并行化**：`push` 与 `pull_request` 将 Node 全量、模板全量与根目录 pytest 拆为三个互不依赖的 job，各路在同一工作区完成测试后执行 `pack:check`，Node 路再执行 `release-gates`；新增 `test` 聚合 job，只有三路均为 `success` 才放行，失败、取消、跳过或缺失均不得通过。Windows、兼容性与发布工作流不变，中英文发布说明同步更新。是否缩短真实 Actions 反馈时间仍以实际运行记录为准，不据本地耗时宣称收益。
+
+### Fixed
+
+- **复核账本与状态存储可靠性**：复核回执账本改为严格 UTF-8/JSON 解析并纳入事务、账本与宿主锁，拒绝重复键、非有限常量、深嵌套与非法代理项，最终指纹在写入前重算，账本写入失败稳定返回错误码且不落残缺回执；状态存储与工作单元增加硬链接锁、revision/CAS 与 operation ID 保护，状态更新和整条替换不得复用或伪造 `closed_at`，修复未签收替换、并发签发与外部修改覆盖问题。
+
 ## [2.10.1] - 2026-12-28
 
 ### Fixed
@@ -633,7 +650,8 @@
 
 此版本未保留本地条目正文，详情见 [GitHub Release](https://github.com/fishlikewater/cowork-flow/releases/tag/v0.0.47)。
 
-[Unreleased]: https://github.com/fishlikewater/cowork-flow/compare/v2.10.1...HEAD
+[Unreleased]: https://github.com/fishlikewater/cowork-flow/compare/v2.11.0...HEAD
+[2.11.0]: https://github.com/fishlikewater/cowork-flow/compare/v2.10.1...v2.11.0
 [2.10.1]: https://github.com/fishlikewater/cowork-flow/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.3...v2.10.0
 [2.9.3]: https://github.com/fishlikewater/cowork-flow/compare/v2.9.2...v2.9.3

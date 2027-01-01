@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 SCRIPTS_DIR = (
@@ -125,6 +127,69 @@ def _snapshot_tree(root: Path) -> dict[str, bytes]:
 
 
 class ProjectBoardServiceTests(unittest.TestCase):
+    def test_hashes_only_visible_references_once_per_request(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp).resolve()
+            tasks = repo / ".cowork-flow" / "tasks"
+            archive = tasks / "archive" / "2026-12"
+            source = repo / "tests" / "shared.py"
+            source.parent.mkdir()
+            source.write_bytes(b"first\r\n")
+            baseline = hashlib.sha256(source.read_bytes()).hexdigest()
+            stale = hashlib.sha256(b"older revision").hexdigest()
+            rows = {"ac": "AC-001", "kind": "test", "baselineFingerprint": baseline}
+            for parent, name, status, assignee, completed, refs in (
+                (tasks, "active", "in_progress", "alice", None, ["tests/shared.py::test_active", r".\tests\shared.py::test_alias"]),
+                (tasks, "filtered-status", "planning", "alice", None, ["tests/hidden.py"]),
+                (tasks, "filtered-owner", "in_progress", "bob", None, ["tests/hidden.py"]),
+                (archive, "recent", "completed", "alice", "2026-12-03", ["tests/shared.py::test_archived"]),
+                (archive, "old", "completed", "alice", "2026-12-02", ["tests/hidden.py"]),
+                (archive, "other-owner", "completed", "bob", "2026-12-04", ["tests/hidden.py"]),
+            ):
+                _write_task(
+                    parent / name,
+                    name=name,
+                    title=name,
+                    status=status,
+                    assignee=assignee,
+                    completed_at=completed,
+                    evidence=[
+                        {**rows, "ref": ref, "baselineFingerprint": stale if ref.endswith("::test_alias") else baseline}
+                        for ref in refs
+                    ],
+                )
+            hidden = source.with_name("hidden.py")
+            hidden.write_bytes(b"do not read")
+            before = _snapshot_tree(tasks)
+            opens = []
+            original_open = Path.open
+
+            def track_open(path, *args, **kwargs):
+                self.assertNotEqual(hidden, path, "hidden task reference was read")
+                if path.name == "evidence.jsonl":
+                    self.assertIn(path.parent.name, ("active", "recent"))
+                if path == source:
+                    opens.append(path)
+                return original_open(path, *args, **kwargs)
+
+            with patch.object(Path, "open", track_open):
+                first = build_project_board(repo, archive_limit=1, status_filter="in_progress", assignee_filter="alice")
+                self.assertEqual([source], opens)
+                self.assertEqual(2, first["summary"]["archivedTotal"])
+                self.assertEqual(["active"], [card["name"] for card in first["active"]])
+                self.assertEqual(["recent"], [card["name"] for card in first["archived"]])
+                active, = first["active"]
+                archived, = first["archived"]
+                self.assertEqual(["unchanged", "modified"], [row["status"] for row in active["evidence"]["freshness"]])
+                self.assertEqual("unchanged", archived["evidence"]["freshness"][0]["status"])
+                source.write_bytes(b"second\r\n")
+                opens.clear()
+                second = build_project_board(repo, archive_limit=0, status_filter="in_progress", assignee_filter="alice")
+                self.assertEqual([source], opens)
+                self.assertEqual([], second["archived"])
+                self.assertEqual(["modified", "modified"], [row["status"] for row in second["active"][0]["evidence"]["freshness"]])
+            self.assertEqual(before, _snapshot_tree(tasks))
+
     def test_aggregates_active_lease_conflict_evidence_review_and_archives(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)

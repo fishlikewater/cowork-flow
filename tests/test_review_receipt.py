@@ -6,7 +6,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from pathlib import Path
+from threading import Event
 from unittest import mock
 
 
@@ -23,7 +25,9 @@ from services.review_receipt import (  # noqa: E402
     submit_review_receipt,
 )
 from services.lifecycle_checks import compute_change_fingerprint  # noqa: E402
-from services.workflow_runtime import RuntimeContextService  # noqa: E402
+from services.workflow_runtime import RuntimeContextError, RuntimeContextService  # noqa: E402
+from services import review_receipt  # noqa: E402
+from runtime.session_state import claim_active_task  # noqa: E402
 
 
 CONTEXT_ID = "rtx_review_receipt_test"
@@ -103,6 +107,374 @@ class ReviewReceiptTest(unittest.TestCase):
     def _fingerprint(self) -> str:
         return compute_change_fingerprint(self.root, self.task_dir)
 
+    def _binding_refusal(self, **overrides) -> RuntimeContextError:
+        with self.assertRaises(RuntimeContextError) as caught:
+            self._bound_checker(**overrides)
+        return caught.exception
+
+    def _advance_version(self) -> None:
+        (self.task_dir / "decision-anchor.md").write_text(
+            "## 目标\n\n修复后的版本\n", encoding="utf-8"
+        )
+
+    def test_checker_cannot_bind_without_current_research_handoff(self) -> None:
+        research_id = "rtx_research_handoff"
+        self._research_context(
+            research_id,
+            evidence=[{"note": "verified", "changedFingerprint": self._fingerprint()}],
+        )
+        self.service.initialize(
+            CONTEXT_ID,
+            _context(self.task_dir, assignment={"expected_output": research_id, "allowed_context": []}),
+        )
+        with self.assertRaises(RuntimeContextError):
+            self.service.bind(CONTEXT_ID, "codex_test_session")
+        self.assertEqual("pending", self.service.load(CONTEXT_ID)["status"])
+        self.assertFalse((self.task_dir / REVIEW_FILE).exists())
+
+    def test_checker_cannot_take_over_a_main_session(self) -> None:
+        self.service.initialize(CONTEXT_ID, _context(self.task_dir))
+        host_path = self.service._session_path("codex_main")
+        claim = self.service.state_store.replace(
+            host_path, {"scope": "main", "active_task_path": str(self.task_dir)},
+            expected_revision=0, operation_id="main-owner",
+        )
+        with self.assertRaises(RuntimeContextError):
+            self.service.bind(CONTEXT_ID, "codex_main")
+        self.assertEqual(claim, self.service.state_store.load(host_path))
+        self.assertEqual("pending", self.service.load(CONTEXT_ID)["status"])
+        self.assertFalse((self.task_dir / REVIEW_FILE).exists())
+
+    def test_checker_cannot_take_over_another_subagent_session(self) -> None:
+        self.service.initialize(CONTEXT_ID, _context(self.task_dir))
+        host_path = self.service._session_path("codex_other")
+        claim = self.service.state_store.replace(
+            host_path, {"scope": "subagent", "runtime_context_id": "rtx_other"},
+            expected_revision=0, operation_id="other-owner",
+        )
+        with self.assertRaises(RuntimeContextError):
+            self.service.bind(CONTEXT_ID, "codex_other")
+        self.assertEqual(claim, self.service.state_store.load(host_path))
+        self.assertEqual("pending", self.service.load(CONTEXT_ID)["status"])
+
+    def test_receipt_rejects_host_session_with_mutated_ownership_state(self) -> None:
+        self._bound_checker()
+        host_path = self.service._session_path("codex_test_session")
+        original = self.service.state_store.load(host_path)
+
+        for field, value in (("scope", "main"), ("status", "closed")):
+            with self.subTest(field=field):
+                mutated = dict(original.data)
+                mutated[field] = value
+                self.service.state_store.replace(
+                    host_path,
+                    mutated,
+                    expected_revision=original.revision,
+                    operation_id=f"mutate-host-{field}",
+                )
+                error = self._refusal()
+                self.assertEqual("REVIEW-RECEIPT-012", error.code)
+                self.assertFalse((self.task_dir / REVIEW_FILE).exists())
+                self.service.state_store.replace(
+                    host_path,
+                    dict(original.data),
+                    expected_revision=original.revision + 1,
+                    operation_id=f"restore-host-{field}",
+                )
+                original = self.service.state_store.load(host_path)
+
+    def test_unversioned_note_cannot_hide_current_research_from_handoff(self) -> None:
+        research_id = "rtx_research_masked"
+        self._research_context(
+            research_id,
+            evidence=[{"note": "verified", "changedFingerprint": self._fingerprint()}],
+        )
+        self.service.evidence(research_id, note="additional background")
+        error = self._binding_refusal(assignment={"allowed_context": []})
+        self.assertEqual("REVIEW-RECEIPT-010", error.code)
+        self.assertIn(research_id, error.detail)
+        self.assertFalse((self.task_dir / REVIEW_FILE).exists())
+
+    def test_signed_version_cannot_bind_or_submit_another_checker(self) -> None:
+        self._bound_checker()
+        first = self._submit(result="fail")
+        self.service.close(CONTEXT_ID)
+        second_id = "rtx_review_replacement"
+        self.service.initialize(second_id, _context(self.task_dir, runtime_context_id=second_id))
+        with self.assertRaises(RuntimeContextError):
+            self.service.bind(second_id, "codex_replacement")
+        self.assertEqual([first], read_review_receipts(self.task_dir))
+
+    def test_unsigned_closed_checker_can_be_replaced(self) -> None:
+        self._bound_checker()
+        self.service.close(CONTEXT_ID)
+        second_id = self._second_checker()
+        self.assertEqual(second_id, self._submit(context_id=second_id)["contextId"])
+
+    def test_reopened_unsigned_checker_cannot_displace_replacement(self) -> None:
+        self._bound_checker()
+        self.service.close(CONTEXT_ID)
+        second_id = self._second_checker()
+        self.service.update(CONTEXT_ID, status="active")
+        self.assertEqual("REVIEW-RECEIPT-012", self._refusal().code)
+        self.assertFalse((self.task_dir / REVIEW_FILE).exists())
+        self.service.close(CONTEXT_ID)
+        self.assertEqual(second_id, self._submit(context_id=second_id)["contextId"])
+
+    def test_reused_host_session_belongs_to_replacement_only(self) -> None:
+        self._bound_checker()
+        self.service.close(CONTEXT_ID)
+        replacement = "rtx_reused_host"
+        self.service.initialize(replacement, _context(self.task_dir, runtime_context_id=replacement))
+        self.service.bind(replacement, "codex_test_session")
+        self.service.update(CONTEXT_ID, status="bound")
+        self.assertEqual("REVIEW-RECEIPT-012", self._refusal().code)
+        self.assertFalse((self.task_dir / REVIEW_FILE).exists())
+        self.service.close(CONTEXT_ID)
+        self.assertEqual(replacement, self._submit(context_id=replacement)["contextId"])
+
+    def test_research_closed_during_inventory_cannot_escape_handoff(self) -> None:
+        self._bound_checker()
+        research_id = "rtx_late_research"
+        self._research_context(research_id, status="bound")
+        inventory = self.service.list_contexts
+        fingerprint = self._fingerprint()
+        scanned = Event()
+        release = Event()
+        writing = Event()
+
+        def pause_after_scan(**options):
+            contexts = inventory(**options)
+            scanned.set()
+            if not release.wait(5):
+                raise AssertionError("inventory was not released")
+            return contexts
+
+        def complete_research():
+            writing.set()
+            self.service.evidence(research_id, note="new finding", changed_fingerprint=fingerprint)
+            self.service.close(research_id)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            with mock.patch.object(self.service, "list_contexts", side_effect=pause_after_scan):
+                submission = executor.submit(self._refusal)
+                try:
+                    self.assertTrue(scanned.wait(5))
+                    completion = executor.submit(complete_research)
+                    self.assertTrue(writing.wait(5))
+                    self.assertFalse(completion.done())
+                finally:
+                    release.set()
+                self.assertEqual("REVIEW-RECEIPT-010", submission.result(timeout=5).code)
+                completion.result(timeout=5)
+        self.assertFalse((self.task_dir / REVIEW_FILE).exists())
+        self.assertEqual("REVIEW-RECEIPT-010", self._refusal().code)
+
+    def test_signed_version_rejects_late_research_evidence(self) -> None:
+        self._bound_checker()
+        research_id = "rtx_late_signed_research"
+        self._research_context(research_id)
+        receipt = self._submit()
+        previous = self.service.load(research_id)
+
+        with self.assertRaises(RuntimeContextError):
+            self.service.evidence(
+                research_id, note="late finding", changed_fingerprint=self._fingerprint()
+            )
+
+        self.assertEqual(previous, self.service.load(research_id))
+        self.assertEqual([receipt], read_review_receipts(self.task_dir))
+        signed_fingerprint = receipt["changedFingerprint"]
+        self._advance_version()
+        with self.assertRaises(RuntimeContextError):
+            self.service.evidence(
+                research_id, note="mislabelled old finding", changed_fingerprint=signed_fingerprint
+            )
+        self.service.evidence(research_id, note="new finding", changed_fingerprint=self._fingerprint())
+
+    def test_host_rebinding_waits_for_receipt_transaction(self) -> None:
+        self._bound_checker()
+        other_task = self.root / ".cowork-flow" / "tasks" / "other-task"
+        other_task.mkdir()
+        other_id = "rtx_other_host_owner"
+        self.service.initialize(
+            other_id,
+            _context(other_task, runtime_context_id=other_id, agent_type="cowork-research"),
+        )
+        inventory = self.service.list_contexts
+        scanned = Event()
+        release = Event()
+        rebinding = Event()
+
+        def pause_after_scan(**options):
+            contexts = inventory(**options)
+            scanned.set()
+            if not release.wait(5):
+                raise AssertionError("inventory was not released")
+            return contexts
+
+        def rebind():
+            rebinding.set()
+            return self.service.bind(other_id, "codex_test_session")
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            with mock.patch.object(self.service, "list_contexts", side_effect=pause_after_scan):
+                submission = executor.submit(self._submit)
+                try:
+                    self.assertTrue(scanned.wait(5))
+                    binding = executor.submit(rebind)
+                    self.assertTrue(rebinding.wait(5))
+                    with self.assertRaises(TimeoutError):
+                        binding.result(timeout=0.2)
+                finally:
+                    release.set()
+                receipt = submission.result(timeout=5)
+                with self.assertRaises(RuntimeContextError) as rejected:
+                    binding.result(timeout=5)
+                self.assertEqual("RUNTIME-BIND-001", rejected.exception.code)
+        self.assertEqual(CONTEXT_ID, receipt["contextId"])
+        self.assertEqual(CONTEXT_ID, self.service.load(CONTEXT_ID)["runtime_context_id"])
+        self.assertTrue(self.service.owns_host_session(self.service.load(CONTEXT_ID)))
+        self.assertEqual([receipt], read_review_receipts(self.task_dir))
+
+    def test_direct_host_claim_waits_for_receipt_append(self) -> None:
+        self._bound_checker()
+        append = review_receipt._append_unique_receipt
+        appending = Event()
+        release = Event()
+        claiming = Event()
+
+        def pause_append(*args, **kwargs):
+            appending.set()
+            if not release.wait(5):
+                raise AssertionError("append was not released")
+            return append(*args, **kwargs)
+
+        def claim():
+            claiming.set()
+            with mock.patch.dict(os.environ, {"COWORK_FLOW_CONTEXT_ID": "codex_test_session"}):
+                return claim_active_task(self.root, ".cowork-flow/tasks/demo-task")
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            with mock.patch.object(review_receipt, "_append_unique_receipt", side_effect=pause_append):
+                submission = executor.submit(self._submit)
+                try:
+                    self.assertTrue(appending.wait(5))
+                    claim_future = executor.submit(claim)
+                    self.assertTrue(claiming.wait(5))
+                    with self.assertRaises(TimeoutError):
+                        claim_future.result(timeout=0.2)
+                finally:
+                    release.set()
+                receipt = submission.result(timeout=5)
+                self.assertIsNotNone(claim_future.result(timeout=5))
+        self.assertEqual([receipt], read_review_receipts(self.task_dir))
+
+    def test_closed_checker_bind_cannot_race_a_status_reopen(self) -> None:
+        self._bound_checker()
+        self.service.close(CONTEXT_ID)
+        replacement = self._second_checker()
+        load = self.service.load
+        loaded = Event()
+        release = Event()
+        reopening = Event()
+
+        def pause_after_load(context_id):
+            context = load(context_id)
+            loaded.set()
+            if not release.wait(5):
+                raise AssertionError("binding was not released")
+            return context
+
+        def reopen():
+            reopening.set()
+            return self.service.update(CONTEXT_ID, status="active")
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            with mock.patch.object(self.service, "load", side_effect=pause_after_load):
+                binding = executor.submit(self.service.bind, CONTEXT_ID, "codex_test_session")
+                try:
+                    self.assertTrue(loaded.wait(5))
+                    update = executor.submit(reopen)
+                    self.assertTrue(reopening.wait(5))
+                    with self.assertRaises(TimeoutError):
+                        update.result(timeout=0.2)
+                finally:
+                    release.set()
+                self.assertIsNone(binding.result(timeout=5))
+                update.result(timeout=5)
+        self.assertEqual("REVIEW-RECEIPT-012", self._refusal().code)
+        self.assertEqual(replacement, self._submit(context_id=replacement)["contextId"])
+
+    def test_open_checker_blocks_replacement_without_binding(self) -> None:
+        self._bound_checker()
+        second_id = "rtx_review_blocked"
+        self.service.initialize(second_id, _context(self.task_dir, runtime_context_id=second_id))
+        with self.assertRaises(RuntimeContextError) as caught:
+            self.service.bind(second_id, "codex_blocked")
+        self.assertEqual("REVIEW-RECEIPT-012", caught.exception.code)
+        pending = self.service.load(second_id)
+        self.assertEqual("pending", pending["status"])
+        self.assertFalse(pending.get("bound_context_key"))
+        self.assertFalse((self.task_dir / REVIEW_FILE).exists())
+        self.service.close(CONTEXT_ID)
+        self.service.bind(second_id, "codex_blocked")
+        self.assertEqual(second_id, self._submit(context_id=second_id)["contextId"])
+
+    def test_status_only_close_cannot_replace_checker(self) -> None:
+        self._bound_checker()
+        self.service.update(CONTEXT_ID, status="closed")
+        second_id = "rtx_review_status_only"
+        self.service.initialize(second_id, _context(self.task_dir, runtime_context_id=second_id))
+        with self.assertRaises(RuntimeContextError) as caught:
+            self.service.bind(second_id, "codex_status_only")
+        self.assertEqual("REVIEW-RECEIPT-012", caught.exception.code)
+        self.service.close(CONTEXT_ID)
+        self.service.bind(second_id, "codex_status_only")
+        self.assertEqual(second_id, self._submit(context_id=second_id)["contextId"])
+
+    def test_declared_research_can_be_reclosed_before_retry(self) -> None:
+        research_id = "rtx_research_retry"
+        self._research_context(
+            research_id,
+            evidence=[{"note": "verified", "changedFingerprint": self._fingerprint()}],
+        )
+        self._bound_checker(assignment={"allowed_context": [research_id]})
+        self.service.update(research_id, status="bound")
+        self.assertEqual("REVIEW-RECEIPT-010", self._refusal().code)
+        self.assertFalse((self.task_dir / REVIEW_FILE).exists())
+        self.service.close(research_id)
+        receipt = self._submit()
+        self.assertEqual(CONTEXT_ID, receipt["contextId"])
+        self.assertEqual([receipt], read_review_receipts(self.task_dir))
+
+    def test_preexisting_checkers_cannot_sign_twice_for_one_version(self) -> None:
+        self._bound_checker()
+        second_id = "rtx_review_preexisting"
+        self.service.initialize(second_id, _context(self.task_dir, runtime_context_id=second_id))
+        first = self._submit()
+        with self.assertRaises(RuntimeContextError):
+            self.service.bind(second_id, "codex_preexisting")
+        self.assertEqual([first], read_review_receipts(self.task_dir))
+
+    def test_legacy_bound_checker_cannot_submit_a_second_receipt(self) -> None:
+        self._bound_checker()
+        second_id = "rtx_review_legacy_bound"
+        self.service.initialize(
+            second_id,
+            _context(
+                self.task_dir,
+                runtime_context_id=second_id,
+                status="bound",
+                bound_at="2026-12-29T00:00:00Z",
+                bound_context_key="codex_legacy",
+            ),
+        )
+        first = self._submit(result="fail")
+        error = self._refusal(context_id=second_id)
+        self.assertEqual("REVIEW-RECEIPT-012", error.code)
+        self.assertEqual([first], read_review_receipts(self.task_dir))
+
     def _refusal(self, **overrides) -> ReviewReceiptError:
         with self.assertRaises(ReviewReceiptError) as caught:
             self._submit(**overrides)
@@ -120,9 +492,10 @@ class ReviewReceiptTest(unittest.TestCase):
 
     def test_receipt_recorded_in_review_jsonl(self) -> None:
         self._bound_checker()
-        second_context_id = self._second_checker()
-
         self._submit(result="fail")
+        self.service.close(CONTEXT_ID)
+        self._advance_version()
+        second_context_id = self._second_checker()
         self._submit(context_id=second_context_id, result="pass")
 
         lines = [
@@ -138,7 +511,6 @@ class ReviewReceiptTest(unittest.TestCase):
 
     def test_append_after_unterminated_receipt_preserves_both_signatures(self) -> None:
         self._bound_checker()
-        second_id = self._second_checker()
         ledger = self.task_dir / REVIEW_FILE
         first = self._submit(findings=[{"note": "first\u2028second"}])
         original = ledger.read_bytes().removesuffix(b"\n")
@@ -146,6 +518,9 @@ class ReviewReceiptTest(unittest.TestCase):
 
         self.assertEqual("REVIEW-RECEIPT-008", self._refusal().code)
         self.assertEqual(original, ledger.read_bytes())
+        self.service.close(CONTEXT_ID)
+        self._advance_version()
+        second_id = self._second_checker()
         second = self._submit(context_id=second_id, result="fail")
 
         with self.subTest("separate physical records"):
@@ -192,11 +567,9 @@ class ReviewReceiptTest(unittest.TestCase):
         )
         self.service.update(research_id, status="bound")
         self.service.update(research_id, status="closed")
-        self._bound_checker(
+        error = self._binding_refusal(
             assignment={"allowed_context": [{"file": research_id}]}
         )
-
-        error = self._refusal()
 
         self.assertEqual("REVIEW-RECEIPT-010", error.code)
         self.assertIn("closed", error.detail)
@@ -211,15 +584,9 @@ class ReviewReceiptTest(unittest.TestCase):
                 {"note": "observation", "changedFingerprint": self._fingerprint()}
             ],
         )
-        self._bound_checker(
-            assignment={"allowed_context": [{"file": research_id}]}
-        )
-
-        with self.assertRaises(ReviewReceiptError) as caught:
-            self._submit()
-
-        self.assertEqual("REVIEW-RECEIPT-010", caught.exception.code)
-        self.assertIn("closed", caught.exception.detail)
+        error = self._binding_refusal(assignment={"allowed_context": [{"file": research_id}]})
+        self.assertEqual("REVIEW-RECEIPT-010", error.code)
+        self.assertIn("closed", error.detail)
         self.assertFalse((self.task_dir / REVIEW_FILE).exists())
 
     def test_submit_rejects_research_context_closed_without_closed_at(self) -> None:
@@ -232,15 +599,9 @@ class ReviewReceiptTest(unittest.TestCase):
             ],
         )
         self.service.update(research_id, status="closed")
-        self._bound_checker(
-            assignment={"allowed_context": [{"file": research_id}]}
-        )
-
-        with self.assertRaises(ReviewReceiptError) as caught:
-            self._submit()
-
-        self.assertEqual("REVIEW-RECEIPT-010", caught.exception.code)
-        self.assertIn("closed", caught.exception.detail)
+        error = self._binding_refusal(assignment={"allowed_context": [{"file": research_id}]})
+        self.assertEqual("REVIEW-RECEIPT-010", error.code)
+        self.assertIn("closed", error.detail)
         self.assertFalse((self.task_dir / REVIEW_FILE).exists())
 
     def test_undeclared_research_blocks_fail_until_really_closed(self) -> None:
@@ -310,11 +671,9 @@ class ReviewReceiptTest(unittest.TestCase):
 
     def test_submit_rejects_missing_declared_research_context(self) -> None:
         research_id = "rtx_research_missing"
-        self._bound_checker(
+        error = self._binding_refusal(
             assignment={"allowed_context": [{"file": research_id}]}
         )
-
-        error = self._refusal()
 
         self.assertEqual("REVIEW-RECEIPT-010", error.code)
         self.assertIn("does not exist", error.detail)
@@ -338,11 +697,9 @@ class ReviewReceiptTest(unittest.TestCase):
         )
         self.service.bind(research_id, "research_other_task")
         self.service.close(research_id)
-        self._bound_checker(
+        error = self._binding_refusal(
             assignment={"allowed_context": [{"file": research_id}]}
         )
-
-        error = self._refusal()
 
         self.assertEqual("REVIEW-RECEIPT-010", error.code)
         self.assertIn("not bound to this task", error.detail)
@@ -364,11 +721,9 @@ class ReviewReceiptTest(unittest.TestCase):
         )
         self.service.bind(research_id, "research_wrong_role")
         self.service.close(research_id)
-        self._bound_checker(
+        error = self._binding_refusal(
             assignment={"allowed_context": [{"file": research_id}]}
         )
-
-        error = self._refusal()
 
         self.assertEqual("REVIEW-RECEIPT-010", error.code)
         self.assertIn("cowork-research", error.detail)
@@ -389,11 +744,9 @@ class ReviewReceiptTest(unittest.TestCase):
                 ],
             ),
         )
-        self._bound_checker(
+        error = self._binding_refusal(
             assignment={"allowed_context": [{"file": research_id}]}
         )
-
-        error = self._refusal()
 
         self.assertEqual("REVIEW-RECEIPT-010", error.code)
         self.assertIn("never bound", error.detail)
@@ -402,11 +755,9 @@ class ReviewReceiptTest(unittest.TestCase):
     def test_submit_rejects_declared_research_without_evidence(self) -> None:
         research_id = "rtx_research_empty"
         self._research_context(research_id, evidence=[])
-        self._bound_checker(
+        error = self._binding_refusal(
             assignment={"allowed_context": [{"file": research_id}]}
         )
-
-        error = self._refusal()
 
         self.assertEqual("REVIEW-RECEIPT-010", error.code)
         self.assertIn("no evidence", error.detail)
@@ -418,11 +769,9 @@ class ReviewReceiptTest(unittest.TestCase):
             research_id,
             evidence=[{"note": "stale", "changedFingerprint": "old"}],
         )
-        self._bound_checker(
+        error = self._binding_refusal(
             assignment={"allowed_context": [{"file": research_id}]}
         )
-
-        error = self._refusal()
 
         self.assertEqual("REVIEW-RECEIPT-010", error.code)
         self.assertIn("fingerprint", error.detail)
@@ -451,15 +800,11 @@ class ReviewReceiptTest(unittest.TestCase):
             research_id,
             evidence=[{"note": "old observation", "changedFingerprint": "old"}],
         )
-        self._bound_checker(
+        error = self._binding_refusal(
             assignment={"allowed_context": [{"file": research_id}]}
         )
-
-        with self.assertRaises(ReviewReceiptError) as caught:
-            self._submit()
-
-        self.assertEqual("REVIEW-RECEIPT-010", caught.exception.code)
-        self.assertIn("fingerprint", caught.exception.detail)
+        self.assertEqual("REVIEW-RECEIPT-010", error.code)
+        self.assertIn("fingerprint", error.detail)
         self.assertFalse((self.task_dir / REVIEW_FILE).exists())
 
     def test_submit_accepts_closed_research_with_current_evidence(self) -> None:
@@ -510,6 +855,26 @@ class ReviewReceiptTest(unittest.TestCase):
         self.assertEqual("REVIEW-RECEIPT-011", error.code)
         self.assertIn("ledger", error.detail)
         self.assertEqual(broken, ledger.read_bytes())
+
+    def test_unwritable_review_ledger_returns_stable_error_without_receipt(
+        self,
+    ) -> None:
+        self._bound_checker()
+        ledger = self.task_dir / REVIEW_FILE
+        real_open = Path.open
+
+        def open_path(target: Path, *args: object, **kwargs: object):
+            mode = args[0] if args else kwargs.get("mode")
+            if target == ledger and mode == "ab":
+                raise OSError("disk full")
+            return real_open(target, *args, **kwargs)
+
+        with mock.patch.object(Path, "open", new=open_path):
+            error = self._refusal()
+
+        self.assertEqual("REVIEW-RECEIPT-011", error.code)
+        self.assertIn("could not be written", error.detail)
+        self.assertFalse(ledger.exists())
 
     def test_submit_returns_lock_error_without_consuming_receipt(self) -> None:
         self._bound_checker()
@@ -756,6 +1121,35 @@ class ReviewReceiptTest(unittest.TestCase):
 
     def test_two_processes_competing_for_one_context_write_one_receipt(self) -> None:
         self._bound_checker()
+        receipt = self._compete_for_receipt([CONTEXT_ID, CONTEXT_ID], "REVIEW-RECEIPT-008")
+        self.assertEqual(CONTEXT_ID, receipt["contextId"])
+
+    def test_legacy_checkers_compete_for_one_version(self) -> None:
+        self._bound_checker()
+        second_id = "rtx_review_legacy_competitor"
+        self.service.initialize(
+            second_id,
+            _context(
+                self.task_dir,
+                runtime_context_id=second_id,
+                status="bound",
+                bound_at="2026-12-29T00:00:00Z",
+                bound_context_key="codex_legacy_competitor",
+            ),
+        )
+        self.service.state_store.replace(
+            self.service._session_path("codex_legacy_competitor"),
+            {"runtime_context_id": second_id, "status": "bound"},
+            expected_revision=0,
+            operation_id="seed-legacy-host",
+        )
+        self.assertTrue(self.service.owns_host_session(self.service.load(CONTEXT_ID)))
+        self.assertTrue(self.service.owns_host_session(self.service.load(second_id)))
+        receipt = self._compete_for_receipt([CONTEXT_ID, second_id], "REVIEW-RECEIPT-012")
+        self.assertIn(receipt["contextId"], (CONTEXT_ID, second_id))
+        self.assertEqual("pass", receipt["result"])
+
+    def _compete_for_receipt(self, context_ids: list[str], refusal_code: str) -> dict:
         fingerprint = self._fingerprint()
         script = """
 import json
@@ -791,7 +1185,7 @@ print(json.dumps(receipt, ensure_ascii=False))
                     script,
                     str(self.root),
                     str(self.task_dir),
-                    CONTEXT_ID,
+                    context_id,
                     fingerprint,
                 ],
                 cwd=self.root,
@@ -801,7 +1195,7 @@ print(json.dumps(receipt, ensure_ascii=False))
                 text=True,
                 encoding="utf-8",
             )
-            for _ in range(2)
+            for context_id in context_ids
         ]
         results = [process.communicate(timeout=10) for process in commands]
 
@@ -812,11 +1206,10 @@ print(json.dumps(receipt, ensure_ascii=False))
             if process.returncode == 1
         )
         refusal = json.loads(loser)
-        self.assertEqual("REVIEW-RECEIPT-008", refusal["code"])
-        self.assertIn("already submitted", refusal["detail"])
+        self.assertEqual(refusal_code, refusal["code"])
         records = read_review_receipts(self.task_dir)
         self.assertEqual(1, len(records))
-        self.assertEqual(CONTEXT_ID, records[0]["contextId"])
+        self.assertIn(records[0]["contextId"], context_ids)
         winner = next(
             output for process, (output, _stderr) in zip(commands, results)
             if process.returncode == 0
@@ -829,6 +1222,7 @@ print(json.dumps(receipt, ensure_ascii=False))
         ]
         self.assertEqual(1, len(physical))
         self.assertEqual(json.loads(physical[0]), records[0])
+        return records[0]
 
     def test_submit_rejects_unknown_context(self) -> None:
         error = self._refusal()

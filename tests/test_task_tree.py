@@ -157,12 +157,14 @@ class TaskTreeServiceTest(unittest.TestCase):
                     super().__init__()
                     self.injected = False
 
-                def replace(self, path, data, *, expected_revision, operation_id):
+                def replace(self, path, data, *, expected_revision, operation_id, expected_data=None, expected_operation_id=None):
                     result = super().replace(
                         path,
                         data,
                         expected_revision=expected_revision,
                         operation_id=operation_id,
+                        expected_data=expected_data,
+                        expected_operation_id=expected_operation_id,
                     )
                     if Path(path) == parent_json and not self.injected:
                         current = self.load(child_json)

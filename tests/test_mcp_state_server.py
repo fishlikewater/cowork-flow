@@ -360,6 +360,7 @@ class HandleRequestTest(unittest.TestCase):
         self.assertTrue(payload["decisionAnchor"]["exists"])
         self.assertEqual(1, len(payload["decisionAnchor"]["acceptanceCriteria"]))
         self.assertEqual(["方案B（写工具）"], payload["decisionAnchor"]["rejectedOptions"])
+        self.assertEqual([], payload["evidenceFreshness"])
 
     def test_tools_call_unknown_task_reports_is_error(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -588,6 +589,7 @@ class StdioSessionTest(unittest.TestCase):
         listing = json.loads(replies[2]["result"]["content"][0]["text"])
         self.assertEqual(1, listing["count"])
         self.assertEqual("08-29-demo", listing["tasks"][0]["name"])
+        self.assertNotIn("evidenceFreshness", listing["tasks"][0])
         self.assertEqual({}, replies[3]["result"])
 
 

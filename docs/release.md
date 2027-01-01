@@ -41,7 +41,7 @@ npm run test:template:full
 | `npm run release -- minor --no-publish` | 完成版本、提交和 tag，推送 commit 与 tag，但不执行 `npm publish`；由 CI 发布 |
 | `npm run release -- --dry-run` | 运行发布前检查，停在版本 bump 之前 |
 
-`npm run release` 的本地预检只验证只有本地知道的事实：自实例漂移（`release-gates`、`sync --force` 与 `AGENTS.md` 守卫）、镜像卫生（`source:refresh`）、打包组成（`pack:check`）和快面冒烟套件（`test:fast`、`test:template`）。全量测试矩阵（pytest、`test:node:full`、`test:template:full`）由 GitHub Actions 在发布提交上并行验证，publish workflow 以 CI 全绿为 npm 上架硬门禁。需要本地全量证明时手工运行 `npm run release:check`。
+`npm run release` 的本地预检只验证只有本地知道的事实：自实例漂移（`release-gates`、`sync --force` 与 `AGENTS.md` 守卫）、镜像卫生（`source:refresh`）、打包组成（`pack:check`）和快面冒烟套件（`test:fast`、`test:template`）。需要本地全量证明时手工运行 `npm run release:check`：它按顺序运行 `test:node:full`、`test:template:full` 和 `python -m pytest -q`，随后运行 `pack:check` 与 `release-gates`。每次 push 和 pull request 的 CI 则把 Node 全量、模板全量和 pytest 放进三个独立的 Ubuntu 任务并行执行；三路各自在测试通过后于同一工作区运行 `pack:check`，Node 路再运行 `release-gates`，稳定的 `test` 汇总任务只有三路结果全部为 `success` 才通过，失败、取消、跳过或缺项都会阻断。
 
 `--dry-run` 不是只读命令。它会先要求 Git 工作树和暂存区干净，再执行 `source:refresh` 和 `sync --force`，因此可能刷新仓库中被忽略的运行副本，并临时覆盖后恢复 `AGENTS.md`。它不会改版本文件、提交、打 tag 或发布；如果检查开始时已有本地修改，脚本会在任何刷新前停止。
 
@@ -69,19 +69,21 @@ npm run test:template:full
    git push origin v<v>
    ```
 
-2. 推送 tag 即触发 `.github/workflows/publish.yml`。工作流等待 Ubuntu 和 Windows 验证通过后，只从已存在的 `v<version>` tag 发布，并核对 tag、`package.json` 与 `template/.cowork-flow/.version` 的版本一致。
+2. 推送 `v<version>` tag 会触发 CI。该次 CI 在 tag 的 push 上成功完成后，`.github/workflows/publish.yml` 才会通过 `workflow_run` 进入发布流程；`verify-ubuntu` 和 `verify-windows` 会分别检出该 tag，各自运行一次 `npm run release:check` 复验。只有两个复验任务都通过，`publish` 才会核对 tag、`package.json` 与 `template/.cowork-flow/.version` 一致并执行发布。
 
-3. 需要给这个 tag 写 Release 说明时，再手动创建（不是发布的必要步骤）：
+3. `.github/workflows/publish.yml` 还支持 `release` 的 `published` 事件（tag 非空）和带 `ref` 输入的 `workflow_dispatch` 作为独立入口：它们不等待先前的 CI `workflow_run` 成功，但同样会先跑 Ubuntu 与 Windows 两路 `npm run release:check` 复验；`publish` 仍会验证引用的 `v<version>` tag。需要给这个 tag 创建 GitHub Release 时，可手动执行（不是发布的必要步骤）：
 
    ```bash
    gh release create v<v>
    ```
 
+   创建 Release 会触发上述 `release` 入口，再执行一次双平台复验；npm 上已存在该版本时会跳过发布。
+
 不要在 tag 尚未存在于远端时运行 `gh release create`，否则 GitHub 可能从默认分支最新提交创建 tag，把发布指向错误提交。
 
-同一 tag 的重复触发会被 concurrency 锁串行化，不会并发抢发；如果该版本已经发到 npm，重复运行会在 `npm publish` 阶段被 npm 拒绝，这是预期行为。上一次 CI 失败需要重发时，用 `workflow_dispatch` 指定同一个 tag 重跑即可。
+同一 tag 的重复触发会被 concurrency 锁串行化，不会并发抢发；如果该版本已经发到 npm，`publish` 中的检查会跳过 `npm publish` 并成功结束，不会再次发布。上一次 CI 失败后需要重发时，用 `workflow_dispatch` 指定同一个 tag 重跑即可；它同样先完成双平台复验，再按版本是否已存在决定发布或跳过。
 
-PR 和发布使用同一套 core 门禁。
+PR 与发布复验都要求 Node 全量、模板全量、pytest、`pack:check` 与 `release-gates` 通过。CI 在 Ubuntu 上把三套测试拆成三个独立任务并行执行，并在各自工作区完成打包检查；发布工作流则在 Ubuntu 和 Windows 上各自运行一次 `npm run release:check`。
 
 发布凭据走 **Trusted Publishing**：publish job 声明 `id-token: write`，把 GitHub OIDC token 交给 npm 换取短期凭据，仓库里不保存长期 token。登记在 npm 包页面（Settings → Trusted Publishers），声明仓库 `fishlikewater/cowork-flow` 与 workflow 文件 `publish.yml`。
 

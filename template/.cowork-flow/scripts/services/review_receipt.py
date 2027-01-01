@@ -173,6 +173,11 @@ def _load_submittable_context(
             f"receipt; expected {'/'.join(SUBMITTABLE_STATUSES)} with a "
             "host binding",
         )
+    if not runtime_service.owns_host_session(context):
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-012",
+            "checker no longer owns its host session; a status update cannot restore signing rights",
+        )
     return context
 
 
@@ -223,7 +228,7 @@ def submit_review_receipt(
     fingerprint = _validated_fingerprint(result, findings, changed_fingerprint)
     path = Path(task_dir) / REVIEW_FILE
     try:
-        with runtime_service.state_store.lock(path):
+        with runtime_service.transaction(), runtime_service.state_store.lock(path):
             context = _load_submittable_context(
                 runtime_service,
                 context_id,
@@ -239,13 +244,9 @@ def submit_review_receipt(
                 task_dir,
                 fingerprint,
             )
-            _validate_declared_research(
-                runtime_service,
-                task_dir,
-                context,
-                fingerprint,
-            )
-            _validate_task_work_closed(runtime_service, task_dir)
+            contexts = runtime_service.list_contexts(task_dir=str(task_dir))
+            _validate_declared_research(contexts, context, fingerprint)
+            _validate_task_work_closed(contexts)
             receipt = {
                 "schemaVersion": SCHEMA_VERSION,
                 "id": f"rr-{uuid.uuid4().hex[:12]}",
@@ -257,15 +258,21 @@ def submit_review_receipt(
                 "agentType": context.get("agent_type"),
                 "bindingEvidence": binding_evidence,
             }
-            _append_unique_receipt(
-                path,
-                receipt,
-                before_write=lambda: _validate_current_fingerprint(
-                    runtime_service.repo_root,
-                    task_dir,
-                    fingerprint,
-                ),
-            )
+            host_path = runtime_service._session_path(context["bound_context_key"])
+            with runtime_service.state_store.lock(host_path):
+                if not runtime_service.owns_host_session(context):
+                    raise ReviewReceiptError(
+                        "REVIEW-RECEIPT-012", "checker no longer owns its host session"
+                    )
+                _append_unique_receipt(
+                    path,
+                    receipt,
+                    before_write=lambda: _validate_current_fingerprint(
+                        runtime_service.repo_root,
+                        task_dir,
+                        fingerprint,
+                    ),
+                )
             return receipt
     except StateStoreError as error:
         raise ReviewReceiptError(
@@ -296,10 +303,11 @@ def _append_unique_receipt(
             f"review ledger could not be read: {error}",
         ) from error
     context_id = str(receipt["contextId"]).strip()
+    records = _parse_receipts(text)
     duplicate = any(
         isinstance(record.get("contextId"), str)
         and record["contextId"].strip() == context_id
-        for record in _parse_receipts(text)
+        for record in records
     )
     if duplicate:
         raise ReviewReceiptError(
@@ -307,6 +315,7 @@ def _append_unique_receipt(
             f"runtime context {context_id!r} already submitted a review "
             "receipt for this task",
         )
+    _require_unsigned_version(records, str(receipt["changedFingerprint"]))
     try:
         serialized = json.dumps(
             receipt,
@@ -321,8 +330,14 @@ def _append_unique_receipt(
     separator = b"\n" if text and not text.endswith("\n") else b""
     if before_write is not None:
         before_write()
-    with path.open("ab") as handle:
-        handle.write(separator + serialized + b"\n")
+    try:
+        with path.open("ab") as handle:
+            handle.write(separator + serialized + b"\n")
+    except OSError as error:
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-011",
+            f"review ledger could not be written: {error}",
+        ) from error
 
 
 def read_review_receipts(task_dir: Path) -> list[dict[str, Any]]:
@@ -387,14 +402,7 @@ def _require_closed(context: dict[str, Any], description: str) -> None:
         )
 
 
-def _validate_task_work_closed(
-    runtime_service: RuntimeContextService,
-    task_dir: Path,
-) -> None:
-    contexts = runtime_service.list_contexts(
-        task_dir=str(task_dir),
-        open_only=False,
-    )
+def _validate_task_work_closed(contexts: list[dict]) -> None:
     for context in contexts:
         agent_type = context.get("agent_type")
         if agent_type in ("cowork-research", "cowork-implement"):
@@ -403,17 +411,35 @@ def _validate_task_work_closed(
 
 
 def _validate_declared_research(
-    runtime_service: RuntimeContextService,
-    task_dir: Path,
+    contexts: list[dict],
     checker_context: dict[str, Any],
     fingerprint: str,
 ) -> None:
-    for research_id in _declared_research_context_ids(checker_context):
-        research = runtime_service.load(research_id)
+    declared = _declared_research_context_ids(checker_context)
+    by_id = {item.get("runtime_context_id"): item for item in contexts}
+    for research in contexts:
+        if research.get("agent_type") != "cowork-research" or not _was_bound(research):
+            continue
+        evidence = research.get("evidence")
+        if not isinstance(evidence, list) or not evidence:
+            continue
+        if not any(
+            isinstance(entry, dict) and entry.get("changedFingerprint") == fingerprint
+            for entry in evidence
+        ):
+            continue
+        research_id = research.get("runtime_context_id")
+        if research_id not in declared:
+            raise ReviewReceiptError(
+                "REVIEW-RECEIPT-010",
+                f"current research context {research_id!r} is missing from structured allowed_context",
+            )
+    for research_id in declared:
+        research = by_id.get(research_id)
         if not research:
             raise ReviewReceiptError(
                 "REVIEW-RECEIPT-010",
-                f"declared research context {research_id!r} does not exist",
+                f"declared research context {research_id!r} does not exist or is not bound to this task",
             )
         if research.get("scope") != REQUIRED_SCOPE:
             raise ReviewReceiptError(
@@ -427,12 +453,6 @@ def _validate_declared_research(
                 f"declared research context {research_id!r} is not a "
                 "cowork-research context",
             )
-        if not _bound_to_task(runtime_service.repo_root, research, task_dir):
-            raise ReviewReceiptError(
-                "REVIEW-RECEIPT-010",
-                f"declared research context {research_id!r} is not bound to "
-                "this task",
-            )
         if not _was_bound(research):
             raise ReviewReceiptError(
                 "REVIEW-RECEIPT-010",
@@ -445,6 +465,48 @@ def _validate_declared_research(
             research.get("evidence"),
             fingerprint,
         )
+
+
+def _require_unsigned_version(records: list[dict[str, Any]], fingerprint: str) -> None:
+    """A pass or fail consumes the final review for this task version."""
+    if any(record.get("changedFingerprint") == fingerprint for record in records):
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-012",
+            "this task version already has a final review receipt; repair and freeze a new version",
+        )
+
+
+def validate_checker_binding(
+    runtime_service: RuntimeContextService, context_id: str, context: dict[str, Any]
+) -> None:
+    """Called under the task ledger lock before a new checker binding."""
+    from services.lifecycle_checks import compute_change_fingerprint
+
+    task_value = context.get("task_dir")
+    if not isinstance(task_value, str) or not task_value.strip():
+        raise ReviewReceiptError("REVIEW-RECEIPT-004", "checker has no task directory")
+    task_dir = Path(task_value)
+    if not task_dir.is_absolute():
+        task_dir = runtime_service.repo_root / task_dir
+    try:
+        records = _parse_receipts(_read_ledger(task_dir / REVIEW_FILE))
+    except (OSError, UnicodeDecodeError) as error:
+        raise ReviewReceiptError("REVIEW-RECEIPT-011", f"review ledger could not be read: {error}") from error
+    fingerprint = compute_change_fingerprint(runtime_service.repo_root, task_dir)
+    _require_unsigned_version(records, fingerprint)
+    contexts = runtime_service.list_contexts(task_dir=str(task_dir))
+    _validate_declared_research(contexts, context, fingerprint)
+    for other in contexts:
+        if (
+            other.get("runtime_context_id") != context_id
+            and other.get("agent_type") == REQUIRED_AGENT_TYPE
+            and _was_bound(other)
+            and not runtime_service._close_marker(other)
+        ):
+            raise ReviewReceiptError(
+                "REVIEW-RECEIPT-012",
+                "another checker is bound to this task; close it before replacing an unsigned review",
+            )
 
 
 def _validate_research_evidence(
