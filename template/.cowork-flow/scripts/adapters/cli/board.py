@@ -15,6 +15,7 @@ import argparse
 import json
 import sys
 import webbrowser
+from collections import Counter
 from pathlib import Path
 from typing import Callable
 
@@ -110,6 +111,17 @@ def _task_line(card: dict, conflict_tag: str) -> str:
     return f"  - {name} {status}{who}{conflict_tag}"
 
 
+def _evidence_summary(card: dict) -> str:
+    evidence = card.get("evidence") or {}
+    coverage = evidence.get("coverage")
+    summary = f"证据 {coverage['withEvidence']}/{coverage['total']}" if coverage else ""
+    counts = Counter(row["status"] for row in evidence.get("freshness", []))
+    if not counts:
+        return summary
+    diagnostics = "，".join(f"{status} {count}" for status, count in sorted(counts.items()))
+    return f"{summary or '证据变化'}（{diagnostics}）"
+
+
 def render_terminal_board(board: dict) -> str:
     summary = board["summary"]
     lines = [
@@ -136,9 +148,9 @@ def render_terminal_board(board: dict) -> str:
             acceptance = card["acceptance"]
             if acceptance["total"]:
                 facts.append(f"AC {acceptance['checked']}/{acceptance['total']}")
-            coverage = (card.get("evidence") or {}).get("coverage")
-            if coverage:
-                facts.append(f"证据 {coverage['withEvidence']}/{coverage['total']}")
+            evidence = _evidence_summary(card)
+            if evidence:
+                facts.append(evidence)
             review = card.get("review") or {}
             if review.get("count"):
                 latest = review.get("latest") or {}
@@ -161,7 +173,9 @@ def render_terminal_board(board: dict) -> str:
             month = f" @{card['archivedMonth']}" if card.get("archivedMonth") else ""
             acceptance = card["acceptance"]
             ac = f"  AC {acceptance['checked']}/{acceptance['total']}" if acceptance["total"] else ""
-            lines.append(f"  - {card['name']} [{card['status']}] {card.get('completedAt') or ''}{month}{ac}")
+            evidence = _evidence_summary(card)
+            suffix = f"  {evidence}" if evidence else ""
+            lines.append(f"  - {card['name']} [{card['status']}] {card.get('completedAt') or ''}{month}{ac}{suffix}")
     lines.append("")
     lines.append("只读视图：写操作请通过 ./.cowork-flow/run task 系列命令。")
     return "\n".join(lines)

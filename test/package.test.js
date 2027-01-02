@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 
@@ -263,56 +263,317 @@ test('line ending contract keeps javascript sources LF on every checkout', async
 });
 
 
-test('CI and publish workflows enforce Windows release confidence gates', async () => {
-  const ci = await readFile(join(packageRoot, '.github/workflows/ci.yml'), 'utf8');
-  const publish = (await readFile(join(packageRoot, '.github/workflows/publish.yml'), 'utf8'))
-    .replaceAll('\r\n', '\n');
-  const jobBlock = (jobName) => {
-    const marker = `  ${jobName}:\n`;
-    const start = publish.indexOf(marker);
-    assert.notEqual(start, -1, `missing workflow job: ${jobName}`);
-    const bodyStart = start + marker.length;
-    const remainder = publish.slice(bodyStart);
-    const nextJob = remainder.search(/^  [A-Za-z0-9_-]+:\n/m);
-    return nextJob === -1 ? remainder : remainder.slice(0, nextJob);
+function normalizeWorkflow(text) {
+  return text.replaceAll('\r\n', '\n');
+}
+
+
+function workflowJobBlock(workflow, jobName) {
+  const marker = `  ${jobName}:\n`;
+  const start = workflow.indexOf(marker);
+  assert.notEqual(start, -1, `missing workflow job: ${jobName}`);
+  const remainder = workflow.slice(start + marker.length);
+  const nextJob = remainder.search(/^  [A-Za-z0-9_-]+:\n/m);
+  return nextJob === -1 ? remainder : remainder.slice(0, nextJob);
+}
+
+
+function workflowJobSteps(jobBlock) {
+  const marker = '    steps:\n';
+  const start = jobBlock.indexOf(marker);
+  assert.notEqual(start, -1, 'workflow job must define steps');
+  return jobBlock
+    .slice(start + marker.length)
+    .split(/\n(?=      - )/)
+    .map((step) => step.replace(/\n+$/, ''))
+    .filter((step) => step.trim().length > 0);
+}
+
+
+function stepRunText(step) {
+  const lines = step.split('\n');
+  const blockStart = lines.findIndex((line) => line === '        run: |');
+  if (blockStart !== -1) {
+    const body = [];
+    for (let index = blockStart + 1; index < lines.length; index += 1) {
+      const line = lines[index];
+      if (line === '') {
+        body.push('');
+        continue;
+      }
+      if (!line.startsWith('          ')) break;
+      body.push(line.slice(10));
+    }
+    return body.join('\n').trimEnd();
+  }
+  return lines.find((line) => line.startsWith('        run: '))?.slice('        run: '.length) ?? '';
+}
+
+
+function jobTimeoutBeforeSteps(block) {
+  const timeout = block.indexOf('timeout-minutes:');
+  const steps = block.indexOf('    steps:');
+  return timeout !== -1 && (steps === -1 || timeout < steps);
+}
+
+
+async function workflowBash() {
+  const candidates = [];
+  if (process.platform === 'win32') {
+    try {
+      const { stdout } = await execFileAsync('git', ['--exec-path'], { encoding: 'utf8' });
+      const gitExecPath = stdout.trim();
+      if (gitExecPath !== '') {
+        candidates.push(resolve(gitExecPath, '../../..', 'bin', 'bash.exe'));
+        candidates.push(resolve(gitExecPath, '../../..', 'usr', 'bin', 'bash.exe'));
+      }
+    } catch {
+      // Fall back to shells already on PATH.
+    }
+  }
+  candidates.push('bash', 'sh');
+  for (const candidate of candidates) {
+    try {
+      await execFileAsync(candidate, ['-c', 'set -o pipefail'], { encoding: 'utf8' });
+      return candidate;
+    } catch {
+      // Try the next candidate without changing the process PATH.
+    }
+  }
+  throw new Error('CI verification contract needs a Bash shell with pipefail support');
+}
+
+
+async function runWorkflowScript(bash, script, env) {
+  try {
+    const result = await execFileAsync(bash, ['-c', script], {
+      cwd: packageRoot,
+      encoding: 'utf8',
+      env
+    });
+    return { code: 0, stdout: result.stdout, stderr: result.stderr };
+  } catch (error) {
+    if (typeof error.code !== 'number') throw error;
+    return { code: error.code, stdout: error.stdout ?? '', stderr: error.stderr ?? '' };
+  }
+}
+
+
+test('CI runs three independent Ubuntu verification jobs with failure diagnostics', async () => {
+  const ci = normalizeWorkflow(
+    await readFile(join(packageRoot, '.github/workflows/ci.yml'), 'utf8')
+  );
+  assert.match(ci, /^on:\n  push:\n  pull_request:\n/m);
+
+  const contracts = [
+    {
+      job: 'ubuntu-node',
+      suite: 'npm run test:node:full',
+      commands: ['npm run test:node:full', 'npm run pack:check', 'node scripts/release-gates.js']
+    },
+    {
+      job: 'ubuntu-template',
+      suite: 'npm run test:template:full',
+      commands: ['npm run test:template:full', 'npm run pack:check']
+    },
+    {
+      job: 'ubuntu-pytest',
+      suite: 'python -m pytest -q',
+      commands: ['python -m pytest -q', 'npm run pack:check']
+    }
+  ];
+
+  for (const { job, suite, commands } of contracts) {
+    const block = workflowJobBlock(ci, job);
+    assert.match(block, /^    runs-on: ubuntu-latest$/m);
+    assert.match(block, /^    timeout-minutes: 45$/m);
+    assert.ok(jobTimeoutBeforeSteps(block), `${job} must set its timeout at job level`);
+    assert.doesNotMatch(block, /^\s*needs:/m, `${job} must not depend on another Ubuntu route`);
+    assert.doesNotMatch(block, /continue-on-error/);
+
+    const steps = workflowJobSteps(block);
+    const executionSteps = steps
+      .map((step, index) => ({ step, index, run: stepRunText(step) }))
+      .filter(({ run }) => run.includes(suite));
+    assert.equal(
+      executionSteps.length,
+      1,
+      `${job} must have exactly one verification step running ${suite}`
+    );
+    const execution = executionSteps[0];
+    assert.doesNotMatch(execution.step, /^\s+if:/m, `${job} main step must not be conditional`);
+    assert.match(execution.step, /^        shell: bash -e -o pipefail \{0\}$/m);
+    assert.match(execution.step, /^        run: \|$/m);
+
+    const script = execution.run;
+    assert.match(script, /^set -euo pipefail$/m);
+    assert.match(script, /FAILED_COMMAND:/);
+    assert.ok(script.includes(`| tee ${job}.log`), `${job} must capture its complete log with tee`);
+    const invoked = script
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith('run_step '))
+      .map((line) => line.slice('run_step '.length));
+    assert.deepEqual(invoked, commands, `${job} must run its suite, then pack and release gates`);
+    assert.doesNotMatch(script, /npm run release:check/, `${job} must not fall back to the serial gate`);
+
+    const checkoutIndex = steps.findIndex((step) =>
+      step.includes('uses: actions/checkout@v7')
+    );
+    const setupNodeIndex = steps.findIndex((step) =>
+      step.includes('uses: actions/setup-node@v7')
+    );
+    const setupPythonIndex = steps.findIndex((step) =>
+      step.includes('uses: actions/setup-python@v7')
+    );
+    const npmInstallIndex = steps.findIndex((step) => stepRunText(step) === 'npm ci');
+    const pytestInstallIndex = steps.findIndex(
+      (step) => stepRunText(step) === 'pip install "pytest>=8"'
+    );
+    for (const [label, index] of [
+      ['checkout', checkoutIndex],
+      ['npm ci', npmInstallIndex],
+      ['Node setup', setupNodeIndex],
+      ['Python setup', setupPythonIndex],
+      ['pytest install', pytestInstallIndex]
+    ]) {
+      assert.ok(
+        index !== -1 && index < execution.index,
+        `${job} must run ${label} before its verification step`
+      );
+    }
+    assert.match(steps[setupNodeIndex], /node-version: 20/);
+    assert.match(steps[setupNodeIndex], /cache: npm/);
+    assert.match(steps[setupPythonIndex], /python-version: "3\.10"/);
+
+    const reporters = steps
+      .map((step, index) => ({ step, index, run: stepRunText(step) }))
+      .filter(({ step }) => /^\s+if: failure\(\)$/m.test(step));
+    assert.equal(
+      reporters.length,
+      4,
+      `${job} must keep matched-line reporting and three segmented tail annotations`
+    );
+    assert.ok(
+      reporters.every(({ index }) => index > execution.index),
+      `${job} diagnostics must run after the verification step fails`
+    );
+    const reporterScripts = reporters.map(({ run }) => run);
+    assert.ok(
+      reporterScripts.some(
+        (report) =>
+          report.includes('grep -nE "^FAILED_COMMAND:') &&
+          report.includes(` ${job}.log`) &&
+          report.includes('| head -10 > failing-lines.txt || true') &&
+          report.includes('echo "::error::$line"')
+      ),
+      `${job} must annotate the failed command and matching output lines`
+    );
+    for (const tail of [
+      `tail -30 ${job}.log | head -10`,
+      `tail -20 ${job}.log | head -10`,
+      `tail -10 ${job}.log`
+    ]) {
+      assert.ok(
+        reporterScripts.some(
+          (report) => report.includes(tail) && report.includes('echo "::error::$line"')
+        ),
+        `${job} must annotate ${tail}`
+      );
+    }
+  }
+});
+
+
+test('CI test job passes only when all three Ubuntu verification results succeed', async () => {
+  const ci = normalizeWorkflow(
+    await readFile(join(packageRoot, '.github/workflows/ci.yml'), 'utf8')
+  );
+  const aggregator = workflowJobBlock(ci, 'test');
+  assert.match(aggregator, /^    if: always\(\)$/m);
+  assert.match(
+    aggregator,
+    /^    needs: \[ubuntu-node, ubuntu-template, ubuntu-pytest\]$/m
+  );
+  assert.doesNotMatch(aggregator, /continue-on-error/);
+  assert.doesNotMatch(
+    aggregator,
+    /npm run (?:test:|pack:check)|python -m pytest|scripts\/release-gates\.js/
+  );
+
+  const resultVariables = {
+    'ubuntu-node': 'UBUNTU_NODE_RESULT',
+    'ubuntu-template': 'UBUNTU_TEMPLATE_RESULT',
+    'ubuntu-pytest': 'UBUNTU_PYTEST_RESULT'
+  };
+  const envLines = new Set(aggregator.split('\n').map((line) => line.trim()));
+  for (const [job, variable] of Object.entries(resultVariables)) {
+    assert.ok(
+      envLines.has(variable + ': ${{ needs.' + job + '.result }}'),
+      `test must compare needs.${job}.result explicitly`
+    );
+  }
+
+  const summarySteps = workflowJobSteps(aggregator)
+    .map((step) => ({ step, run: stepRunText(step) }))
+    .filter(({ run }) => run.includes('UBUNTU_NODE_RESULT'));
+  assert.equal(summarySteps.length, 1, 'test must contain one executable summary step');
+  const summary = summarySteps[0];
+  assert.doesNotMatch(summary.step, /^\s+if:/m, 'the summary step itself must not be conditional');
+  assert.match(summary.run, /^set -euo pipefail$/m);
+
+  const bash = await workflowBash();
+  const jobs = Object.keys(resultVariables);
+  const allSuccess = Object.fromEntries(jobs.map((job) => [job, 'success']));
+  const runSummary = async (results) => {
+    const env = { ...process.env };
+    for (const variable of Object.values(resultVariables)) delete env[variable];
+    for (const [job, result] of Object.entries(results)) {
+      if (result !== undefined) env[resultVariables[job]] = result;
+    }
+    return runWorkflowScript(bash, summary.run, env);
   };
 
-  const ciJobBlock = (jobName) => {
-    const marker = `  ${jobName}:\n`;
-    const start = ci.indexOf(marker);
-    assert.notEqual(start, -1, `missing CI job: ${jobName}`);
-    const remainder = ci.slice(start + marker.length);
-    const nextJob = remainder.search(/^  [A-Za-z0-9_-]+:\n/m);
-    return nextJob === -1 ? remainder : remainder.slice(0, nextJob);
-  };
-  const jobTimeoutBeforeSteps = (block) => {
-    const timeout = block.indexOf('timeout-minutes:');
-    const steps = block.indexOf('    steps:');
-    return timeout !== -1 && (steps === -1 || timeout < steps);
-  };
+  const accepted = await runSummary(allSuccess);
+  assert.equal(
+    accepted.code,
+    0,
+    `all-success results must pass: ${accepted.stdout}${accepted.stderr}`
+  );
+  assert.match(accepted.stdout, /All required Ubuntu verification jobs succeeded/);
+  assert.doesNotMatch(`${accepted.stdout}${accepted.stderr}`, /::error::/);
+
+  for (const result of ['failure', 'cancelled', 'skipped', undefined]) {
+    const label = result ?? 'missing';
+    for (const job of jobs) {
+      const rejected = await runSummary({ ...allSuccess, [job]: result });
+      assert.notEqual(rejected.code, 0, `${job}=${label} must be rejected`);
+      assert.match(rejected.stdout, /::error::/);
+      assert.ok(
+        rejected.stdout.includes(
+          `required Ubuntu job ${job} did not succeed (result: ${label})`
+        ),
+        `${job}=${label} must be identified: ${rejected.stdout}${rejected.stderr}`
+      );
+    }
+  }
+});
+
+
+test('CI and publish workflows preserve Windows, compatibility, and release gates', async () => {
+  const ci = normalizeWorkflow(
+    await readFile(join(packageRoot, '.github/workflows/ci.yml'), 'utf8')
+  );
+  const publish = normalizeWorkflow(
+    await readFile(join(packageRoot, '.github/workflows/publish.yml'), 'utf8')
+  );
 
   assert.match(ci, /runs-on: windows-latest/);
   assert.match(ci, /run: npm run test:windows:core/);
 
-  const ciTest = ciJobBlock('test');
-  const ciWindows = ciJobBlock('windows-core');
-  const ciCompatNode = ciJobBlock('compat-node');
-  const ciCompatPython = ciJobBlock('compat-python');
-
-  // Main gate: minimum versions, pytest installed before the gate, no separate
-  // pytest step, and a job-level timeout.
-  assert.match(ciTest, /node-version: 20/);
-  assert.match(ciTest, /python-version: "3.10"/);
-  assert.match(ciTest, /run: npm run release:check/);
-  assert.match(ciTest, /timeout-minutes: 45/);
-  assert.ok(jobTimeoutBeforeSteps(ciTest));
-  const pytestInstall = ciTest.indexOf('name: Install pytest');
-  const releaseGate = ciTest.indexOf('name: Run full release gate');
-  assert.ok(
-    pytestInstall !== -1 && releaseGate !== -1 && pytestInstall < releaseGate,
-    'pytest must be installed before the release gate runs'
-  );
-  assert.doesNotMatch(ciTest, /python -m pytest -q/);
+  const ciWindows = workflowJobBlock(ci, 'windows-core');
+  const ciCompatNode = workflowJobBlock(ci, 'compat-node');
+  const ciCompatPython = workflowJobBlock(ci, 'compat-python');
 
   // Windows keeps its own pytest step and a job-level timeout.
   assert.match(ciWindows, /run: npm run test:windows:core/);
@@ -334,9 +595,9 @@ test('CI and publish workflows enforce Windows release confidence gates', async 
   assert.match(ciCompatPython, /timeout-minutes: 20/);
   assert.ok(jobTimeoutBeforeSteps(ciCompatPython));
 
-  const ubuntuVerify = jobBlock('verify-ubuntu');
-  const windowsVerify = jobBlock('verify-windows');
-  const publishJob = jobBlock('publish');
+  const ubuntuVerify = workflowJobBlock(publish, 'verify-ubuntu');
+  const windowsVerify = workflowJobBlock(publish, 'verify-windows');
+  const publishJob = workflowJobBlock(publish, 'publish');
   assert.match(ubuntuVerify, /run: npm run release:check/);
   assert.match(windowsVerify, /run: npm run release:check/);
   // test:all runs pytest, and a runner only has what the job installs. Without
@@ -378,16 +639,9 @@ test('CI and publish workflows enforce Windows release confidence gates', async 
 // green. The workflow must not listen to `push` itself, and every job gate
 // must reject a push event — otherwise a red CI could still publish.
 test('publish workflow runs only after a successful CI run for a version tag', async () => {
-  const publish = (await readFile(join(packageRoot, '.github', 'workflows', 'publish.yml'), 'utf8'))
-    .replaceAll('\r\n', '\n');
-  const jobBlock = (jobName) => {
-    const marker = `  ${jobName}:\n`;
-    const start = publish.indexOf(marker);
-    assert.notEqual(start, -1, `missing workflow job: ${jobName}`);
-    const remainder = publish.slice(start + marker.length);
-    const nextJob = remainder.search(/^  [A-Za-z0-9_-]+:\n/m);
-    return nextJob === -1 ? remainder : remainder.slice(0, nextJob);
-  };
+  const publish = normalizeWorkflow(
+    await readFile(join(packageRoot, '.github', 'workflows', 'publish.yml'), 'utf8')
+  );
 
   assert.match(
     publish,
@@ -396,7 +650,7 @@ test('publish workflow runs only after a successful CI run for a version tag', a
   );
   assert.doesNotMatch(publish, /^\s*push:/m, 'a tag push must not start the publish workflow');
   for (const jobName of ['verify-ubuntu', 'verify-windows', 'publish']) {
-    const condition = jobBlock(jobName).match(/^\s*if: (.+)$/m)?.[1] ?? '';
+    const condition = workflowJobBlock(publish, jobName).match(/^\s*if: (.+)$/m)?.[1] ?? '';
     assert.doesNotMatch(
       condition,
       /github\.event_name == 'push'/,
@@ -405,7 +659,7 @@ test('publish workflow runs only after a successful CI run for a version tag', a
     assert.match(condition, /github\.event\.workflow_run\.conclusion == 'success'/);
     assert.match(condition, /startsWith\(github\.event\.workflow_run\.head_branch, 'v'\)/);
   }
-  const releaseJob = jobBlock('github-release');
+  const releaseJob = workflowJobBlock(publish, 'github-release');
   assert.match(releaseJob, /github\.event_name == 'workflow_run'/);
   assert.match(releaseJob, /github\.event_name == 'workflow_dispatch'/);
   assert.match(releaseJob, /inputs\.ref != ''/);

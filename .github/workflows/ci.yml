@@ -6,6 +6,40 @@ on:
 
 jobs:
   test:
+    if: always()
+    needs: [ubuntu-node, ubuntu-template, ubuntu-pytest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Require all Ubuntu verification jobs to succeed
+        shell: bash -e -o pipefail {0}
+        env:
+          UBUNTU_NODE_RESULT: ${{ needs.ubuntu-node.result }}
+          UBUNTU_TEMPLATE_RESULT: ${{ needs.ubuntu-template.result }}
+          UBUNTU_PYTEST_RESULT: ${{ needs.ubuntu-pytest.result }}
+        run: |
+          set -euo pipefail
+          results=(
+            "ubuntu-node:${UBUNTU_NODE_RESULT:-missing}"
+            "ubuntu-template:${UBUNTU_TEMPLATE_RESULT:-missing}"
+            "ubuntu-pytest:${UBUNTU_PYTEST_RESULT:-missing}"
+          )
+          failed=0
+          for entry in "${results[@]}"; do
+            job="${entry%%:*}"
+            result="${entry#*:}"
+            if [[ "$result" != "success" ]]; then
+              echo "::error::required Ubuntu job $job did not succeed (result: $result)"
+              failed=1
+            fi
+          done
+          if [[ "$failed" -ne 0 ]]; then
+            exit 1
+          fi
+          echo "All required Ubuntu verification jobs succeeded."
+
+  ubuntu-node:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -30,45 +64,190 @@ jobs:
       - name: Install pytest
         run: pip install "pytest>=8"
 
-      # The full release gate runs here so a pull request exercises exactly the
-      # command publish.yml runs before npm publish. POSIX-only cases are
-      # covered on this job. Its self-instance gates (drift, doctor) skip here:
-      # a CI checkout has no .cowork-flow/ — it is gitignored — and those two
-      # only mean something against a maintainer's working tree. The command
-      # stays on one line (package.test.js pins the literal `run:` text) with a
-      # pipefail shell, and its output is captured so the reporter below can
-      # turn the real failing lines into check annotations: step logs need a
-      # login, annotations do not.
-      - name: Run full release gate
+      # Each route runs its full suite, then pack-check in the same workspace
+      # so bytecode and other test-run artifacts are still visible. Capture the
+      # whole route in one log with pipefail and mark the failed command before
+      # exiting so a red job points at the suite and stage that failed.
+      - name: Run Node full verification
         shell: bash -e -o pipefail {0}
-        run: npm run release:check 2>&1 | tee gate.log
+        run: |
+          set -euo pipefail
+          run_step() {
+            local command="$*"
+            local status=0
+            printf '$ %s\n' "$command"
+            "$@" || status=$?
+            if [[ "$status" -ne 0 ]]; then
+              printf 'FAILED_COMMAND: %s (exit %s)\n' "$command" "$status"
+            fi
+            return "$status"
+          }
+          {
+            run_step npm run test:node:full
+            run_step npm run pack:check
+            run_step node scripts/release-gates.js
+          } 2>&1 | tee ubuntu-node.log
 
       # GitHub caps ::error:: annotations at 10 per step, so the failing lines
-      # and the log tail are reported from separate steps — otherwise the tail
-      # (the part that shows a stage failing without any grep-pattern match,
-      # e.g. pack:check's bytecode report) is silently dropped.
+      # and the segmented log tail are reported from separate steps.
       - name: Report failing lines
         if: failure()
         run: |
-          grep -nE "^not ok |✖ |^FAIL|^ERROR|Error:|error:|npm error|pack:check found" gate.log | head -10 > failing-lines.txt || true
+          grep -nE "^FAILED_COMMAND:|^not ok |✖ |^FAIL|^ERROR|Error:|error:|npm error|pack:check found|^release-gates:.* fail" ubuntu-node.log | head -10 > failing-lines.txt || true
           while IFS= read -r line; do echo "::error::$line"; done < failing-lines.txt
 
-      - name: Report gate log tail (older)
+      - name: Report verification log tail (older)
         if: failure()
         run: |
-          tail -30 gate.log | head -10 > gate-tail-1.txt
+          tail -30 ubuntu-node.log | head -10 > gate-tail-1.txt
           while IFS= read -r line; do echo "::error::$line"; done < gate-tail-1.txt
 
-      - name: Report gate log tail (middle)
+      - name: Report verification log tail (middle)
         if: failure()
         run: |
-          tail -20 gate.log | head -10 > gate-tail-2.txt
+          tail -20 ubuntu-node.log | head -10 > gate-tail-2.txt
           while IFS= read -r line; do echo "::error::$line"; done < gate-tail-2.txt
 
-      - name: Report gate log tail (last)
+      - name: Report verification log tail (last)
         if: failure()
         run: |
-          tail -10 gate.log > gate-tail-3.txt
+          tail -10 ubuntu-node.log > gate-tail-3.txt
+          while IFS= read -r line; do echo "::error::$line"; done < gate-tail-3.txt
+
+  ubuntu-template:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+
+      - name: Install pytest
+        run: pip install "pytest>=8"
+
+      - name: Run template full verification
+        shell: bash -e -o pipefail {0}
+        run: |
+          set -euo pipefail
+          run_step() {
+            local command="$*"
+            local status=0
+            printf '$ %s\n' "$command"
+            "$@" || status=$?
+            if [[ "$status" -ne 0 ]]; then
+              printf 'FAILED_COMMAND: %s (exit %s)\n' "$command" "$status"
+            fi
+            return "$status"
+          }
+          {
+            run_step npm run test:template:full
+            run_step npm run pack:check
+          } 2>&1 | tee ubuntu-template.log
+
+      - name: Report failing lines
+        if: failure()
+        run: |
+          grep -nE "^FAILED_COMMAND:|^not ok |✖ |^FAIL|^ERROR|Error:|error:|npm error|pack:check found" ubuntu-template.log | head -10 > failing-lines.txt || true
+          while IFS= read -r line; do echo "::error::$line"; done < failing-lines.txt
+
+      - name: Report verification log tail (older)
+        if: failure()
+        run: |
+          tail -30 ubuntu-template.log | head -10 > gate-tail-1.txt
+          while IFS= read -r line; do echo "::error::$line"; done < gate-tail-1.txt
+
+      - name: Report verification log tail (middle)
+        if: failure()
+        run: |
+          tail -20 ubuntu-template.log | head -10 > gate-tail-2.txt
+          while IFS= read -r line; do echo "::error::$line"; done < gate-tail-2.txt
+
+      - name: Report verification log tail (last)
+        if: failure()
+        run: |
+          tail -10 ubuntu-template.log > gate-tail-3.txt
+          while IFS= read -r line; do echo "::error::$line"; done < gate-tail-3.txt
+
+  ubuntu-pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+
+      - name: Install pytest
+        run: pip install "pytest>=8"
+
+      - name: Run Python repository tests
+        shell: bash -e -o pipefail {0}
+        run: |
+          set -euo pipefail
+          run_step() {
+            local command="$*"
+            local status=0
+            printf '$ %s\n' "$command"
+            "$@" || status=$?
+            if [[ "$status" -ne 0 ]]; then
+              printf 'FAILED_COMMAND: %s (exit %s)\n' "$command" "$status"
+            fi
+            return "$status"
+          }
+          {
+            run_step python -m pytest -q
+            run_step npm run pack:check
+          } 2>&1 | tee ubuntu-pytest.log
+
+      - name: Report failing lines
+        if: failure()
+        run: |
+          grep -nE "^FAILED_COMMAND:|^not ok |✖ |^FAIL|^ERROR|Error:|error:|npm error|pack:check found" ubuntu-pytest.log | head -10 > failing-lines.txt || true
+          while IFS= read -r line; do echo "::error::$line"; done < failing-lines.txt
+
+      - name: Report verification log tail (older)
+        if: failure()
+        run: |
+          tail -30 ubuntu-pytest.log | head -10 > gate-tail-1.txt
+          while IFS= read -r line; do echo "::error::$line"; done < gate-tail-1.txt
+
+      - name: Report verification log tail (middle)
+        if: failure()
+        run: |
+          tail -20 ubuntu-pytest.log | head -10 > gate-tail-2.txt
+          while IFS= read -r line; do echo "::error::$line"; done < gate-tail-2.txt
+
+      - name: Report verification log tail (last)
+        if: failure()
+        run: |
+          tail -10 ubuntu-pytest.log > gate-tail-3.txt
           while IFS= read -r line; do echo "::error::$line"; done < gate-tail-3.txt
 
   windows-core:
@@ -93,10 +272,10 @@ jobs:
         with:
           python-version: "3.10"
 
-      # Same capture-and-report pair as the Linux job: the command stays on one
-      # line (package.test.js pins the literal `run:` text) with a pipefail
-      # shell, and the reporter lifts the failing lines into check annotations
-      # that are readable without a login.
+      # Same capture-and-report pattern as the Ubuntu jobs: the command stays
+      # on one line (package.test.js pins the literal `run:` text) with a
+      # pipefail shell, and the reporter lifts the failing lines into check
+      # annotations that are readable without a login.
       - name: Run Windows core verification
         shell: bash -e -o pipefail {0}
         run: npm run test:windows:core 2>&1 | tee windows-core.log
@@ -115,9 +294,9 @@ jobs:
           python -m pytest -q
 
   # Compatibility jobs cover the newest supported runtimes without running the
-  # full release gate four times. The main test job above stays on the declared
-  # minimum (Node 20 / Python 3.10); these two only exercise the suites most
-  # likely to expose runtime drift.
+  # full release gate four times. The parallel Ubuntu verification jobs stay on
+  # the declared minimum (Node 20 / Python 3.10); these two only exercise the
+  # suites most likely to expose runtime drift.
   compat-node:
     runs-on: ubuntu-latest
     timeout-minutes: 20

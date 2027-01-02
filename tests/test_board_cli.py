@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -20,6 +21,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from adapters.cli import board as board_cli  # noqa: E402
 from adapters.cli import board_server  # noqa: E402
+from adapters.mcp.state_server import handle_request  # noqa: E402
 
 
 MALICIOUS_TITLE = "</script><img onerror=alert(1)>测试标题"
@@ -168,6 +170,53 @@ def _tree(root: Path) -> set[str]:
 
 
 class BoardCliTests(unittest.TestCase):
+    def test_state_mcp_json_board_and_terminal_agree_on_evidence_freshness(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _make_project(Path(tmp))
+            target = repo / "test_demo.py"
+            target.write_bytes(b"after verification")
+            baseline = hashlib.sha256(b"at verification").hexdigest()
+            records = [
+                {"ac": "AC-001", "kind": "test", "ref": "test_demo.py::one", "baselineFingerprint": baseline},
+                {"ac": "AC-001", "kind": "test", "ref": "test_demo.py::two", "baselineFingerprint": baseline},
+                {"ac": "AC-001", "kind": "test", "ref": "test_demo.py::legacy"},
+            ]
+            tasks = repo / ".cowork-flow" / "tasks"
+            archived = tasks / "archive" / "2026-11" / "11-20-done"
+            (tasks / "12-03-live" / "evidence.jsonl").write_text(
+                "\n".join(json.dumps(record) for record in records) + "\n", encoding="utf-8"
+            )
+            (archived / "evidence.jsonl").write_text(
+                json.dumps({**records[0], "ref": "missing.py::archived"}) + "\n", encoding="utf-8"
+            )
+            state_run = subprocess.run(
+                [sys.executable, str(RUN_PY), "state", "12-03-live", "--json"],
+                cwd=repo, capture_output=True, text=True, encoding="utf-8", timeout=120,
+            )
+            self.assertEqual(0, state_run.returncode, state_run.stderr)
+            board_run = _run_board(repo, "--json")
+            self.assertEqual(0, board_run.returncode, board_run.stderr)
+            terminal = _run_board(repo)
+            self.assertEqual(0, terminal.returncode, terminal.stderr)
+            response = handle_request(repo, {
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "task_state", "arguments": {"task": "12-03-live"}},
+            })
+
+        state = json.loads(state_run.stdout)
+        mcp = json.loads(response["result"]["content"][0]["text"])
+        board = json.loads(board_run.stdout)
+        freshness = state["evidenceFreshness"]
+        self.assertEqual(["modified", "modified", "undetermined"], [entry["status"] for entry in freshness])
+        self.assertEqual([record["ref"] for record in records], [entry["ref"] for entry in freshness])
+        self.assertEqual(mcp["evidenceFreshness"], freshness)
+        self.assertEqual(board["active"][0]["evidence"]["freshness"], freshness)
+        self.assertEqual("missing", board["archived"][0]["evidence"]["freshness"][0]["status"])
+        clean_terminal = re.sub(r"\x1b\[[0-9;]*m", "", terminal.stdout)
+        self.assertRegex(clean_terminal, r"证据 1/1[^\n]*modified 2[^\n]*undetermined 1")
+        self.assertRegex(clean_terminal, r"11-20-done[^\n]*missing 1")
+        self.assertNotIn("unchanged 0", clean_terminal)
+
     def test_cli_json_and_terminal_render_across_states(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = _make_project(Path(tmp))

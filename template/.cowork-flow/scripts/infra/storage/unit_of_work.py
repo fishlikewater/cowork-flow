@@ -37,6 +37,7 @@ class StateMutation:
     before: dict
     after: dict | None
     before_exists: bool
+    before_operation_id: str | None = None
 
 
 FaultInjector = Callable[[int, StateMutation], None]
@@ -87,6 +88,7 @@ class UnitOfWork:
                 before=snapshot.data,
                 after=dict(data),
                 before_exists=snapshot.exists,
+                before_operation_id=snapshot.operation_id,
             )
         )
 
@@ -110,10 +112,15 @@ class UnitOfWork:
                 before=snapshot.data,
                 after=None,
                 before_exists=snapshot.exists,
+                before_operation_id=snapshot.operation_id,
             )
         )
 
     def commit(self) -> dict:
+        with self.state_store.lock(self._transaction_path(self.operation_log, self.operation_id)):
+            return self._commit_locked()
+
+    def _commit_locked(self) -> dict:
         path = self.operation_log.path(self.operation_id)
         candidate = self._record()
         if path.is_file():
@@ -144,16 +151,27 @@ class UnitOfWork:
         recovered: list[str] = []
         for record in operation_log.pending():
             operation_id = str(record["operation_id"])
-            unit = cls(
-                root,
-                operation_id=operation_id,
-                kind=str(record.get("kind") or "recovery"),
-                state_store=store,
-                operation_log=operation_log,
-            )
-            unit._apply(record)
-            recovered.append(operation_id)
+            with store.lock(cls._transaction_path(operation_log, operation_id)):
+                current = operation_log.load(operation_id)
+                if current.get("phase") == "conflicted" or (
+                    current.get("phase") == "committed" and not current.get("cleanup_pending")
+                ):
+                    continue
+                unit = cls(
+                    root,
+                    operation_id=operation_id,
+                    kind=str(current.get("kind") or "recovery"),
+                    state_store=store,
+                    operation_log=operation_log,
+                )
+                unit._apply(current)
+                recovered.append(operation_id)
         return tuple(recovered)
+
+    @staticmethod
+    def _transaction_path(operation_log: OperationLog, operation_id: str) -> Path:
+        path = operation_log.path(operation_id)
+        return path.with_name(f"{path.name}.transaction")
 
     def _record(self) -> dict:
         participants = [
@@ -163,6 +181,7 @@ class UnitOfWork:
                 "expected_revision": mutation.expected_revision,
                 "before": mutation.before,
                 "before_exists": mutation.before_exists,
+                "before_operation_id": mutation.before_operation_id,
                 "after": mutation.after,
             }
             for mutation in self.mutations
@@ -211,7 +230,7 @@ class UnitOfWork:
     def _apply(self, record: dict) -> dict:
         phase = record.get("phase")
         if phase == "committed":
-            return record
+            return self._finish_cleanup(record)
         if phase == "conflicted":
             error = record.get("error")
             detail = "operation is already conflicted"
@@ -230,12 +249,46 @@ class UnitOfWork:
             for index in record.get("applied", [])
         }
         participants = list(record.get("participants") or [])
+        if phase == "applying":
+            for index, participant in enumerate(participants):
+                if index in applied:
+                    continue
+                mutation = self._mutation(participant)
+                if mutation.action == "delete":
+                    if mutation.before_exists and self._delete_backup(index, mutation).is_file():
+                        applied.add(index)
+                    continue
+                current = self.state_store.load(mutation.path, missing_ok=True)
+                if (
+                    current.exists
+                    and current.operation_id == self.operation_id
+                    and current.data == (mutation.after or {})
+                ):
+                    applied.add(index)
         for index, participant in enumerate(participants):
-            if index in applied:
-                continue
             mutation = self._mutation(participant)
             try:
-                self._apply_mutation(mutation)
+                if index in applied:
+                    current = self.state_store.load(mutation.path, missing_ok=True)
+                    if mutation.action == "delete" and mutation.before_exists:
+                        self._validate_delete_backup(self._delete_backup(index, mutation), mutation)
+                    holds = (
+                        not current.exists and (
+                            not mutation.before_exists
+                            or self._delete_backup(index, mutation).is_file()
+                        )
+                        if mutation.action == "delete"
+                        else current.exists
+                        and current.operation_id == self.operation_id
+                        and current.data == (mutation.after or {})
+                    )
+                    if not holds:
+                        raise StateStoreError(
+                            "STATE-CONFLICT-001", mutation.path,
+                            "previously applied state changed before recovery",
+                        )
+                    continue
+                self._apply_mutation(mutation, index)
             except StateStoreError as error:
                 rollback_error = self._rollback_applied(
                     applied,
@@ -265,9 +318,67 @@ class UnitOfWork:
             self.operation_log.save(self.operation_id, record)
 
         record["phase"] = "committed"
+        record["cleanup_pending"] = any(
+            item.get("action") == "delete" and item.get("before_exists")
+            for item in participants
+        )
         record.pop("error", None)
         self.operation_log.save(self.operation_id, record)
+        return self._finish_cleanup(record)
+
+    def _delete_backup(self, index: int, mutation: StateMutation) -> Path:
+        identity = hashlib.sha256(f"{self.operation_id}:{index}".encode("utf-8")).hexdigest()
+        return mutation.path.with_name(f".cwf-delete-{identity}.bak")
+
+    def _finish_cleanup(self, record: dict) -> dict:
+        if not record.get("cleanup_pending"):
+            return record
+        for index, participant in enumerate(record.get("participants") or []):
+            mutation = self._mutation(participant)
+            if mutation.action == "delete" and mutation.before_exists:
+                backup = self._delete_backup(index, mutation)
+                with self.state_store.lock(mutation.path):
+                    if backup.exists():
+                        self._validate_delete_backup(backup, mutation)
+                        try:
+                            backup.unlink()
+                        except OSError as error:
+                            raise StateStoreError(
+                                "STATE-SAVE-001", backup, "deleted state backup could not be removed"
+                            ) from error
+        record["cleanup_pending"] = False
+        self.operation_log.save(self.operation_id, record)
         return record
+
+    def _validate_delete_backup(self, backup: Path, mutation: StateMutation) -> None:
+        snapshot = self.state_store.load(backup)
+        if (
+            snapshot.revision != mutation.expected_revision
+            or snapshot.data != mutation.before
+            or snapshot.operation_id != mutation.before_operation_id
+        ):
+            raise StateStoreError("STATE-CONFLICT-001", backup, "deleted state backup changed")
+
+    def _stage_delete(self, index: int, mutation: StateMutation) -> None:
+        backup = self._delete_backup(index, mutation)
+        with self.state_store.lock(mutation.path):
+            current = self.state_store.load(mutation.path, missing_ok=True)
+            if (
+                backup.exists()
+                or not current.exists
+                or current.revision != mutation.expected_revision
+                or current.data != mutation.before
+                or current.operation_id != mutation.before_operation_id
+            ):
+                raise StateStoreError(
+                    "STATE-CONFLICT-001", mutation.path, "state changed before deletion"
+                )
+            try:
+                self.state_store._replace_with_retry(mutation.path, backup)
+            except OSError as error:
+                raise StateStoreError(
+                    "STATE-SAVE-001", mutation.path, "state could not be staged for deletion"
+                ) from error
 
     def _rollback_applied(
         self,
@@ -295,22 +406,32 @@ class UnitOfWork:
                             mutation.before,
                             expected_revision=current.revision,
                             operation_id=f"{self.operation_id}:rollback:{index}",
+                            expected_data=current.data,
+                            expected_operation_id=self.operation_id,
                         )
                     else:
                         self.state_store.delete(
                             mutation.path,
                             expected_revision=current.revision,
+                            expected_data=current.data,
+                            expected_operation_id=self.operation_id,
                         )
                 elif mutation.action == "delete":
                     if mutation.before_exists:
-                        if current.exists:
-                            continue
-                        self.state_store.replace(
-                            mutation.path,
-                            mutation.before,
-                            expected_revision=0,
-                            operation_id=f"{self.operation_id}:rollback:{index}",
-                        )
+                        backup = self._delete_backup(index, mutation)
+                        with self.state_store.lock(mutation.path):
+                            if self.state_store.load(mutation.path, missing_ok=True).exists:
+                                raise StateStoreError(
+                                    "STATE-CONFLICT-001", mutation.path,
+                                    "state was recreated before deletion could be restored",
+                                )
+                            self._validate_delete_backup(backup, mutation)
+                            try:
+                                self.state_store._replace_with_retry(backup, mutation.path)
+                            except OSError as error:
+                                raise StateStoreError(
+                                    "STATE-SAVE-001", mutation.path, "deleted state could not be restored"
+                                ) from error
             except StateStoreError as error:
                 errors.append(
                     {
@@ -322,18 +443,18 @@ class UnitOfWork:
                 )
         return errors or None
 
-    def _apply_mutation(self, mutation: StateMutation) -> None:
+    def _apply_mutation(self, mutation: StateMutation, index: int) -> None:
         if mutation.action == "delete":
-            self.state_store.delete(
-                mutation.path,
-                expected_revision=mutation.expected_revision,
-            )
+            if mutation.before_exists:
+                self._stage_delete(index, mutation)
             return
         self.state_store.replace(
             mutation.path,
             mutation.after or {},
             expected_revision=mutation.expected_revision,
             operation_id=self.operation_id,
+            expected_data=mutation.before,
+            expected_operation_id=mutation.before_operation_id,
         )
 
     @staticmethod
@@ -356,4 +477,5 @@ class UnitOfWork:
                 if "before_exists" in participant
                 else bool(participant.get("before"))
             ),
+            before_operation_id=participant.get("before_operation_id"),
         )

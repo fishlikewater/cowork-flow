@@ -430,9 +430,8 @@ def _review_receipt_completion_issues(
     current change set.
 
     Legacy tasks keep the historical path, where review receipts are
-    advisory, and so do light tasks, which opted out at creation. The latest
-    receipt decides: a later `fail` is not masked by an earlier `pass`, while
-    a retry that passes supersedes an older fail.
+    advisory, and so do light tasks, which opted out at creation. A later
+    pass can supersede a failure only for a repaired, newly frozen version.
     """
     task = task_data(task_dir)
     if resolve_gate_profile(task) != GATE_PROFILE_STRICT or is_light_task(task):
@@ -456,7 +455,7 @@ def _review_receipt_completion_issues(
                 code="LIFECYCLE-REVIEW-002",
                 message=(
                     f"the latest of {len(receipts)} review receipt(s) did not "
-                    "pass; re-run the review and record a passing receipt"
+                    "pass; repair and freeze a new version before independent review"
                 ),
             )
         ]
@@ -479,21 +478,18 @@ def _review_receipt_completion_issues(
                 code="LIFECYCLE-REVIEW-004",
                 message=(
                     "the latest review receipt is not backed by a runtime "
-                    f"binding: {binding_reason}; dispatch a cowork-check agent "
-                    "and record the receipt with `subagent check-review`"
+                    f"binding: {binding_reason}; restore the original binding "
+                    "evidence or repair and freeze a new version"
                 ),
             )
         ]
-    duplicate_issue = _duplicate_receipt_context_issue(receipts, latest)
-    if duplicate_issue is not None:
-        return [duplicate_issue]
-    open_context_issue = _open_task_context_issue(repo_root, task_dir)
-    if open_context_issue is not None:
-        return [open_context_issue]
-    return []
+    issue = _duplicate_receipt_issue(receipts, latest) or _open_task_context_issue(
+        repo_root, task_dir
+    )
+    return [issue] if issue else []
 
 
-def _duplicate_receipt_context_issue(
+def _duplicate_receipt_issue(
     receipts: list[dict],
     latest: dict,
 ) -> LifecycleCheckIssue | None:
@@ -506,15 +502,18 @@ def _duplicate_receipt_context_issue(
         and receipt["contextId"].strip() == normalized_id
         for receipt in receipts
     )
-    if count < 2:
+    if count > 1:
+        conflict = f"review runtime context {normalized_id!r} recorded {count} receipts"
+    elif any(
+        record.get("changedFingerprint") == latest.get("changedFingerprint")
+        for record in receipts[:-1]
+    ):
+        conflict = "this task fingerprint has multiple final review receipts"
+    else:
         return None
     return LifecycleCheckIssue(
         code="LIFECYCLE-REVIEW-006",
-        message=(
-            f"review runtime context {normalized_id!r} recorded {count} "
-            "receipts; one bound checker context may issue only one receipt, "
-            "so dispatch an independent checker context for a new review"
-        ),
+        message=f"{conflict}; repair and freeze a new version before independent review",
     )
 
 

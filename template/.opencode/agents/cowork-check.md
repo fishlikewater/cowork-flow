@@ -15,13 +15,13 @@ Read and apply these Skills before review work:
 
 - `.agents/skills/agent-dispatch/SKILL.md`
 - `.agents/skills/task-review/SKILL.md`
-- `.agents/skills/adversarial-review/SKILL.md`
-- `.agents/skills/spec-sync/SKILL.md`
+
+Use `.agents/skills/adversarial-review/SKILL.md` or `.agents/skills/spec-sync/SKILL.md` only when its trigger applies.
 
 Execution:
 
 1. Follow `agent-dispatch` to bind runtime context. If binding fails, report `needs_context` and stop.
-2. Read the task directory, `decision-anchor.md`, linked plan, the `check.jsonl` context index, every referenced `file` entry, and current `git diff`; do not write review conclusions to JSONL.
+2. Follow `task-review`'s **Short Review Handoff**. The `check.jsonl` context index is optional background; do not write review conclusions to JSONL.
 3. Apply `task-review` to verify scope, tests, specs, advisory facts, lifecycle facts, and Definition of Done coverage.
 4. Fix only clearly in-scope issues; otherwise report findings with acceptance IDs, resolutions, `test_intent_review` (test intent review), and verification commands.
 

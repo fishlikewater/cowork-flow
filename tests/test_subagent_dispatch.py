@@ -1195,6 +1195,35 @@ class SubagentDispatchTest(unittest.TestCase):
             env=env,
         )
 
+    def test_second_checker_bind_is_rejected_without_a_session_or_receipt(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            task_dir = root / ".cowork-flow" / "tasks" / "demo-task"
+            task_dir.mkdir(parents=True)
+            first = self._dispatch(root, agent_type="cowork-check")
+            self.assertEqual(0, first.returncode, msg=first.stderr)
+
+            def run(*arguments: str) -> subprocess.CompletedProcess:
+                return subprocess.run(
+                    [sys.executable, str(SUBAGENT), *arguments],
+                    cwd=root, capture_output=True, encoding="utf-8", check=False,
+                )
+
+            initialized = run(
+                "init", "--execution-task-dir", ".cowork-flow/tasks/demo-task",
+                "--title", "Replacement review", "--role", "check", "--agent-type", "cowork-check",
+            )
+            self.assertEqual(0, initialized.returncode, msg=initialized.stderr)
+            payload = json.loads(initialized.stdout)
+            rejected = run("bind", payload["runtimeContextId"], payload["hostContextKey"])
+            self.assertNotEqual(0, rejected.returncode)
+            self.assertIn("REVIEW-RECEIPT-012", rejected.stderr)
+            context_path = root / ".cowork-flow" / ".runtime" / "subagents" / f"{payload['runtimeContextId']}.json"
+            context = json.loads(context_path.read_text(encoding="utf-8"))
+            self.assertEqual("pending", context["status"])
+            self.assertFalse(context.get("bound_context_key"))
+            self.assertFalse((task_dir / "review.jsonl").exists())
+
     def test_check_review_refuses_a_non_checker_context(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

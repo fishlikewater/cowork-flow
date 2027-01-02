@@ -7,7 +7,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from pathlib import Path
+from threading import Event
 from unittest import mock
 
 
@@ -348,6 +350,30 @@ class StateStoreTest(unittest.TestCase):
             self.assertEqual("STATE-LOCK-001", captured.exception.code)
             self.assertTrue(lock_path.exists())
 
+    def test_hard_exit_during_lock_preparation_does_not_publish_empty_lock(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "state.json"
+            script = """
+import os
+import sys
+from pathlib import Path
+from infra.storage.state_store import StateStore
+
+StateStore._write_lock_payload = staticmethod(lambda *_: os._exit(23))
+with StateStore().lock(Path(sys.argv[1])):
+    raise AssertionError("unexpected acquisition")
+"""
+            environment = dict(os.environ, PYTHONPATH=str(SCRIPTS_DIR))
+            result = subprocess.run(
+                [sys.executable, "-B", "-c", script, str(path)],
+                env=environment, capture_output=True, text=True, encoding="utf-8",
+            )
+            self.assertEqual(23, result.returncode, result.stderr)
+            store = self.StateStore(lock_timeout_seconds=0.1)
+            self.assertFalse(store.lock_path_for(path).exists())
+            with store.lock(path):
+                self.assertEqual("active", store.inspect_lock(path).status)
+
     def test_remove_stale_lock_requires_missing_pid_and_age_threshold(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "state.json"
@@ -541,6 +567,189 @@ class StateStoreTest(unittest.TestCase):
 
             self.assertFalse(store.load(created_path, missing_ok=True).exists)
             self.assertEqual("before", store.load(other_path).data["value"])
+
+    def test_recovery_rejects_same_content_recreated_state(self) -> None:
+        for action in ("replace", "delete"):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as temp_dir:
+                root = Path(temp_dir)
+                path = root / "session.json"
+                store = self.StateStore()
+                store.replace(path, {"owner": "same"}, expected_revision=0, operation_id="seed")
+
+                def interrupt(_index, _mutation):
+                    raise RuntimeError("interrupted before target mutation")
+
+                unit = self.UnitOfWork(root, operation_id="op-aba", kind="test", fault_injector=interrupt)
+                unit.replace(root / "first.json", {"value": "first"})
+                if action == "replace":
+                    unit.replace(path, {"owner": "replacement"})
+                else:
+                    unit.delete(path)
+                with self.assertRaises(RuntimeError):
+                    unit.commit()
+                store.delete(path, expected_revision=1)
+                store.replace(path, {"owner": "same"}, expected_revision=0, operation_id="recreated")
+                with self.assertRaises(self.unit_module.UnitOfWorkError):
+                    self.UnitOfWork.recover_all(root)
+                self.assertEqual("recreated", store.load(path).operation_id)
+                self.assertEqual({"owner": "same"}, store.load(path).data)
+
+    def test_recovery_rechecks_previously_applied_participants(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            store = self.StateStore()
+            first, second, third = (root / f"{name}.json" for name in ("first", "second", "third"))
+
+            def interrupt(index, _mutation):
+                if index == 1:
+                    raise RuntimeError("interrupted after first participant was recorded")
+
+            unit = self.UnitOfWork(root, operation_id="op-recheck", kind="test", fault_injector=interrupt)
+            for path in (first, second, third):
+                unit.replace(path, {"value": "transaction"})
+            with self.assertRaises(RuntimeError):
+                unit.commit()
+            store.replace(first, {"value": "other"}, expected_revision=1, operation_id="other")
+            with self.assertRaises(self.unit_module.UnitOfWorkError):
+                self.UnitOfWork.recover_all(root)
+            self.assertEqual({"value": "other"}, store.load(first).data)
+            self.assertFalse(store.load(second, missing_ok=True).exists)
+            self.assertFalse(store.load(third, missing_ok=True).exists)
+
+    def test_external_delete_is_not_compensated_as_our_own(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            path = root / "session.json"
+            store = self.StateStore()
+            store.replace(path, {"owner": "original"}, expected_revision=0, operation_id="seed")
+            unit = self.UnitOfWork(root, operation_id="op-external-delete", kind="test")
+            unit.delete(path)
+            unit.replace(root / "other.json", {"value": "after"}, expected_revision=99)
+            store.delete(path, expected_revision=1)
+            with self.assertRaises(self.unit_module.UnitOfWorkError):
+                unit.commit()
+            self.assertFalse(store.load(path, missing_ok=True).exists)
+
+    def test_recovery_restores_its_unrecorded_delete_on_conflict(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            first, deleted = root / "first.json", root / "deleted.json"
+            store = self.StateStore()
+            store.replace(deleted, {"owner": "original"}, expected_revision=0, operation_id="seed")
+
+            def interrupt(index, _mutation):
+                if index == 1:
+                    raise RuntimeError("interrupted after deletion")
+
+            unit = self.UnitOfWork(root, operation_id="op-delete-recover", kind="test", fault_injector=interrupt)
+            unit.replace(first, {"value": "transaction"})
+            unit.delete(deleted)
+            with self.assertRaises(RuntimeError):
+                unit.commit()
+            store.replace(first, {"value": "external"}, expected_revision=1, operation_id="external")
+            with self.assertRaises(self.unit_module.UnitOfWorkError):
+                self.UnitOfWork.recover_all(root)
+            self.assertEqual({"value": "external"}, store.load(first).data)
+            self.assertEqual("seed", store.load(deleted).operation_id)
+            record = self.OperationLog(root).load("op-delete-recover")
+            self.assertTrue(record["rolled_back"])
+
+    def test_recovery_finishes_committed_delete_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            path = root / "session.json"
+            store = self.StateStore()
+            store.replace(path, {"owner": "original"}, expected_revision=0, operation_id="seed")
+            unit = self.UnitOfWork(root, operation_id="op-cleanup", kind="test")
+            unit.delete(path)
+            with mock.patch.object(unit, "_finish_cleanup", side_effect=RuntimeError("interrupted")):
+                with self.assertRaises(RuntimeError):
+                    unit.commit()
+            record = self.OperationLog(root).load("op-cleanup")
+            self.assertEqual("committed", record["phase"])
+            self.assertTrue(record["cleanup_pending"])
+            self.assertEqual(1, len(list(root.glob(".cwf-delete-*.bak"))))
+            self.assertEqual(("op-cleanup",), self.UnitOfWork.recover_all(root))
+            self.assertFalse(self.OperationLog(root).load("op-cleanup")["cleanup_pending"])
+            self.assertFalse(list(root.glob(".cwf-delete-*.bak")))
+            self.assertFalse(store.load(path, missing_ok=True).exists)
+
+    def test_recovery_cannot_replace_a_recreated_state_with_the_same_revision(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            path = root / "session.json"
+            store = self.StateStore()
+            store.replace(path, {"owner": "old"}, expected_revision=0, operation_id="seed")
+
+            def interrupt(_index, _mutation):
+                raise RuntimeError("interrupted before session replacement")
+
+            unit = self.UnitOfWork(root, operation_id="op-replace", kind="test", fault_injector=interrupt)
+            unit.replace(root / "first.json", {"value": "first"})
+            unit.replace(path, {"owner": "replacement"})
+            with self.assertRaises(RuntimeError):
+                unit.commit()
+            store.delete(path, expected_revision=1)
+            store.replace(path, {"owner": "new"}, expected_revision=0, operation_id="recreated")
+            with self.assertRaises(self.unit_module.UnitOfWorkError):
+                self.UnitOfWork.recover_all(root)
+            self.assertEqual({"owner": "new"}, store.load(path).data)
+
+    def test_recovery_cannot_delete_a_recreated_state_with_the_same_revision(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            path = root / "session.json"
+            store = self.StateStore()
+            store.replace(path, {"owner": "old"}, expected_revision=0, operation_id="seed")
+
+            def interrupt(_index, _mutation):
+                raise RuntimeError("interrupted after delete")
+
+            unit = self.UnitOfWork(root, operation_id="op-delete", kind="test", fault_injector=interrupt)
+            unit.delete(path)
+            with self.assertRaises(RuntimeError):
+                unit.commit()
+            store.replace(path, {"owner": "new"}, expected_revision=0, operation_id="recreated")
+            with self.assertRaises(self.unit_module.UnitOfWorkError):
+                self.UnitOfWork.recover_all(root)
+            self.assertEqual({"owner": "new"}, store.load(path).data)
+
+    def test_recovery_waits_for_an_active_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            applied = Event()
+            release = Event()
+            recovering = Event()
+
+            def pause_after_first(index, _mutation):
+                if index == 0:
+                    applied.set()
+                    if not release.wait(5):
+                        raise AssertionError("commit was not released")
+
+            unit = self.UnitOfWork(
+                root, operation_id="op-active", kind="test", fault_injector=pause_after_first
+            )
+            unit.replace(root / "first.json", {"value": "first"})
+            unit.replace(root / "second.json", {"value": "second"})
+
+            def recover():
+                recovering.set()
+                return self.UnitOfWork.recover_all(root)
+
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                commit = executor.submit(unit.commit)
+                try:
+                    self.assertTrue(applied.wait(5))
+                    recovery = executor.submit(recover)
+                    self.assertTrue(recovering.wait(5))
+                    with self.assertRaises(TimeoutError):
+                        recovery.result(timeout=0.2)
+                finally:
+                    release.set()
+                self.assertEqual("committed", commit.result(timeout=5)["phase"])
+                self.assertEqual((), recovery.result(timeout=5))
+            self.assertEqual("second", self.StateStore().load(root / "second.json").data["value"])
 
     def test_unit_of_work_recovers_after_partial_apply(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

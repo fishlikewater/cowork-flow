@@ -624,3 +624,76 @@ class WorkflowDelegationTextTest(unittest.TestCase):
             [],
             [marker for marker in required_markers if marker not in flat],
         )
+
+    def test_delegation_assigns_unique_verification_owners_without_merging_required_commands(self) -> None:
+        flat = self._skill_text()
+        required_markers = (
+            "extract every required verification command from the approved plan",
+            "existing trustworthy result from the same task, change version, and execution conditions",
+            "Assign exactly one executor to each required command",
+            "multiple acceptance criteria may share one result",
+            "different commands, entrypoints, arguments, platforms, working directories, runtimes, or other material conditions stay distinct",
+            "even when one suite includes the same files as another",
+            "If no trustworthy result exists, designate its single executor before execution",
+            "preferring the responsible specialist for read-only checks",
+            "the main session is the executor for workspace-writing integration commands",
+            "before freezing the review surface",
+            "checking that the tracked version stays unchanged",
+            "`task-review` for reuse, supplemental-run, and block decisions",
+            "does not define an automatic command parser, cache, or scheduler",
+        )
+        self.assertEqual(
+            [],
+            [marker for marker in required_markers if marker not in flat],
+        )
+
+    def test_delegation_reuses_trustworthy_results_without_impersonating_execution(self) -> None:
+        flat = self._skill_text()
+        required_markers = (
+            "the executor or main session shares its original raw-output location and execution conditions with specialists and final review",
+            "neither specialist review nor final review reruns that command without a `task-review` rerun reason",
+            "Specialists and final review verify provenance from the raw output and relevant test assertions",
+            "Citing a shared result never makes the citing context its executor",
+            "responsible for execution, only verifies the source result, or independently seeks counterexamples",
+            "If a specialist depends on an unfinished shared result, it inspects source and counterexamples first, then verifies the result after convergence",
+            "rather than rerunning, waiting on another child, or dispatching another child",
+            "Unverified gaps require supplemental evidence or an explicit block, never a silent skip",
+            "Whenever two or more read-only slices run in the same batch, only the designated executor may run a required command",
+            "every other assignment must explicitly say not to execute that command",
+            "Non-executor slices must not rerun a command assigned to another context, even for corroboration or a second sample",
+        )
+        self.assertEqual(
+            [],
+            [marker for marker in required_markers if marker not in flat],
+        )
+
+    def test_delegation_keeps_main_session_as_coordinator_and_single_signer(self) -> None:
+        flat = self._skill_text()
+        required_markers = (
+            "does not become a third full-suite runner duplicating specialist execution",
+            "it verifies bindings, worktree state, coverage, and raw output, and owns closure",
+            "exactly one `cowork-check` records the review receipt",
+        )
+        self.assertEqual(
+            [],
+            [marker for marker in required_markers if marker not in flat],
+        )
+        self.assertEqual(
+            1,
+            flat.count("exactly one `cowork-check` records the review receipt"),
+        )
+
+    def test_delegation_requires_an_independently_dispatched_checker(self) -> None:
+        flat = self._skill_text()
+        required_markers = (
+            "Independent checker dispatch",
+            "dispatches an independent `cowork-check` subagent",
+            "that child binds the context and alone runs `subagent check-review`",
+            "must not bind itself as the checker or sign on its behalf",
+            "Skipping specialist research on a single-dimension task never skips this independent checker dispatch",
+            "it does not automatically prove dispatch origin",
+        )
+        self.assertEqual(
+            [],
+            [marker for marker in required_markers if marker not in flat],
+        )

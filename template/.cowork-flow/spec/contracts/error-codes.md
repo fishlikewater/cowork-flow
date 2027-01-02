@@ -44,6 +44,7 @@ results, and the closeout blockers.
 | `REVIEW-RECEIPT-009` | The fingerprint supplied to `subagent check-review` differs from the current task change fingerprint, so the receipt would judge a different version. | `services/review_receipt.py:372` |
 | `REVIEW-RECEIPT-010` | `subagent check-review` proceeds while the review handoff is unfinished: a research context declared in the checker's `allowed_context` does not exist, is not a subagent or `cowork-research` context, is not bound to this task, was never bound to a host session, is still open or closed without the `closed_at` marker, has no evidence, or its latest evidence does not carry the submitted fingerprint; or any `cowork-research`/`cowork-implement` context of the same task is still open or closed by status alone without the `closed_at` marker. Completion re-checks every runtime context of the task with `LIFECYCLE-REVIEW-007`. | `services/review_receipt.py:385` (also `:415`, `:420`, `:426`, `:432`, `:438`, `:457`, `:468`) |
 | `REVIEW-RECEIPT-011` | The review ledger could not be read or its cross-process lock could not be acquired; the command fails closed without consuming a receipt slot. | `services/review_receipt.py:272` (also `:295`) |
+| `REVIEW-RECEIPT-012` | Another checker is bound, the checker no longer owns its host session, or a final receipt already exists for the current task fingerprint. Close an unsigned checker before replacement; after a signature, repair and freeze a new version before re-review. | `services/review_receipt.py` |
 
 ## Non-error `LIFECYCLE-*` codes
 

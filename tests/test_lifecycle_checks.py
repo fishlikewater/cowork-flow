@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import importlib
 import io
 import json
@@ -317,6 +318,37 @@ class LifecycleChecksTest(FlowScriptTestCase):
 
             self.assertFalse(result.blocked)
             self.assertIsNone(result.evidence_exemption)
+
+    def test_modified_evidence_reference_is_diagnostic_not_a_new_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            task_dir = root / ".cowork-flow" / "tasks" / "05-19-demo"
+            self._init_git_repo(root)
+            (root / ".gitignore").write_text("/.cowork-flow/\n", encoding="utf-8")
+            target = root / "src" / "allowed.py"
+            target.parent.mkdir()
+            target.write_bytes(b"VALUE = 1\n")
+            self._commit_all(root, "baseline")
+            self._write_ac_gate_task(root, task_dir)
+            record = {
+                "ac": "AC-001", "kind": "test", "ref": "src/allowed.py::test_value",
+                "baselineFingerprint": hashlib.sha256(target.read_bytes()).hexdigest(),
+            }
+            (task_dir / "evidence.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+            checks = importlib.import_module("services.lifecycle_checks")
+            facts = importlib.import_module("services.fact_view")
+            runner = checks.LifecycleCheckRunner(root)
+            before = facts.build_fact_view(root, task_dir)
+            self.assertFalse(runner.complete(task_dir).blocked)
+
+            target.write_bytes(b"VALUE = 2\n")
+            after = facts.build_fact_view(root, task_dir)
+            self.assertFalse(runner.complete(task_dir).blocked)
+            self.assertEqual("unchanged", before["evidenceFreshness"][0]["status"])
+            self.assertEqual("modified", after["evidenceFreshness"][0]["status"])
+            self.assertEqual(before["evidenceCoverage"], after["evidenceCoverage"])
+            self.assertNotEqual(before["changeFingerprint"], after["changeFingerprint"])
+            self.assertEqual(checks.compute_change_fingerprint(root, task_dir), after["changeFingerprint"])
 
     def test_allow_missing_evidence_sets_exemption_on_result(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

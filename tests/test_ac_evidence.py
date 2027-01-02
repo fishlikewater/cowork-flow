@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import hashlib
 import importlib
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 SCRIPTS_DIR = (
@@ -180,6 +183,143 @@ class EvidenceCoverageTest(unittest.TestCase):
             {"total": 3, "withEvidence": 1, "missing": ["AC-001", "AC-003"]},
             coverage,
         )
+
+
+class EvidenceFreshnessTest(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name) / "repo"
+        self.root.mkdir()
+        self.target = self.root / "test_demo.py"
+        self.original = b"# original\r\n\xff"
+        self.target.write_bytes(self.original)
+        self.baseline = hashlib.sha256(self.original).hexdigest()
+        self.module = ac_evidence()
+
+    def _record(self, ref: str, **fields) -> dict:
+        return {"ac": "AC-002", "kind": "test", "ref": ref, **fields}
+
+    def _statuses(self, *records: dict) -> list[str]:
+        return [row["status"] for row in self.module.evidence_freshness(self.root, list(records))]
+
+    def test_exact_bytes_change_restore_and_delete_without_rewriting_evidence(self) -> None:
+        ref = "./test_demo.py::TestDemo::test_one[hello world]"
+        record = self._record(ref, baselineFingerprint=self.baseline.upper())
+        task = self.root / "task"
+        task.mkdir()
+        (task / "decision-anchor.md").write_text(ANCHOR_WITH_ACS, encoding="utf-8")
+        evidence = task / "evidence.jsonl"
+        evidence.write_text("bad json\n" + json.dumps(record) + "\n", encoding="utf-8")
+        persisted = evidence.read_bytes()
+        records = self.module.read_evidence(task)
+        first, = self.module.evidence_freshness(self.root, records)
+        self.assertEqual({"ac", "ref", "status", "reason"}, set(first))
+        self.assertEqual(("AC-002", ref, "unchanged"), (first["ac"], first["ref"], first["status"]))
+        self.assertTrue(first["reason"])
+
+        self.target.write_bytes(self.original.replace(b"\r\n", b"\n"))
+        self.assertEqual(["modified"], self._statuses(*records))
+        self.target.write_bytes(self.original)
+        self.assertEqual(["unchanged"], self._statuses(*records))
+        self.target.unlink()
+        self.assertEqual(["missing"], self._statuses(*records))
+        self.assertEqual(persisted, evidence.read_bytes())
+        self.assertEqual(1, self.module.coverage_summary(task)["withEvidence"])
+
+    def test_missing_and_invalid_baselines_precede_file_absence_and_never_read_bytes(self) -> None:
+        records = [self._record("test_demo.py"), self._record("missing.py")]
+        for invalid in (None, 42, "0" * 16, "g" * 64, self.baseline + "\n"):
+            records.extend(
+                self._record(ref, baselineFingerprint=invalid)
+                for ref in ("test_demo.py", "missing.py")
+            )
+        with patch.object(Path, "open", side_effect=AssertionError("unexpected file read")):
+            self.assertEqual(["undetermined"] * len(records), self._statuses(*records))
+            self.assertEqual([], self.module.evidence_freshness(self.root, []))
+
+    def test_commands_multi_target_unsafe_paths_and_non_regular_targets_are_unresolvable(self) -> None:
+        (self.root / "directory.py").mkdir()
+        refs = [
+            "python -m pytest test_demo.py",
+            "test_demo.py test_other.py",
+            "test_demo.py::test_one test_other.py::test_two",
+            "test_demo.py::",
+            "test_demo.py;echo should-not-run",
+            "test_demo.py,test_other.py",
+            "tests/*.py",
+            "test_demo.py\x00",
+            str(self.target),
+            r"C:\tests\test_demo.py",
+            "C:relative.py",
+            r"\\server\share\test_demo.py",
+            "directory.py/../test_demo.py",
+            r"..\test_demo.py",
+            "directory.py",
+        ]
+        records = [self._record(ref, baselineFingerprint=self.baseline) for ref in refs]
+        records.extend(self._record("test_demo.py", kind=kind) for kind in ("command", "manual"))
+        with (
+            patch.object(Path, "open", side_effect=AssertionError("unexpected file read")),
+            patch("subprocess.Popen", side_effect=AssertionError("unexpected command execution")),
+        ):
+            self.assertEqual(["unresolvable"] * len(records), self._statuses(*records))
+
+    def test_ref_does_not_trim_path_whitespace(self) -> None:
+        records = [
+            self._record(ref, baselineFingerprint=self.baseline)
+            for ref in (" test_demo.py", "test_demo.py ", " test_demo.py::test_one")
+        ]
+        with patch.object(Path, "open", side_effect=AssertionError("unexpected file read")):
+            self.assertEqual(["unresolvable"] * len(records), self._statuses(*records))
+
+    def test_reserved_names_follow_the_platform(self) -> None:
+        if os.name == "nt":
+            expected = "unresolvable"
+        else:
+            (self.root / "aux.py").write_bytes(self.original)
+            expected = "unchanged"
+        self.assertEqual([expected], self._statuses(
+            self._record("aux.py", baselineFingerprint=self.baseline),
+        ))
+
+    def test_absence_is_distinct_from_a_non_directory_ancestor(self) -> None:
+        invalid = self._record("test_demo.py/nested/case.py", baselineFingerprint=self.baseline)
+        absent = self._record("absent/nested/case.py", baselineFingerprint=self.baseline)
+        self.assertEqual(["unresolvable", "missing"], self._statuses(invalid, absent))
+
+    def test_rejects_outside_links_even_when_dangling_but_allows_inside_links(self) -> None:
+        external = self.root.parent / "outside.py"
+        external.write_bytes(self.original)
+        outside_link = self.root / "outside-link.py"
+        inside_link = self.root / "inside-link.py"
+        try:
+            outside_link.symlink_to(external)
+            inside_link.symlink_to(self.target)
+        except (NotImplementedError, OSError) as error:
+            self.skipTest(f"symlinks unavailable: {error}")
+        outside = self._record(outside_link.name, baselineFingerprint=self.baseline)
+        inside = self._record(inside_link.name, baselineFingerprint=self.baseline)
+        self.assertEqual(["unresolvable", "unchanged"], self._statuses(outside, inside))
+        external.unlink()
+        self.assertEqual(["unresolvable", "unresolvable"], self._statuses(outside, self._record(outside_link.name)))
+        self.target.unlink()
+        self.assertEqual(["missing"], self._statuses(inside))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO not supported")
+    def test_does_not_open_a_fifo(self) -> None:
+        fifo = self.root / "stream.py"
+        os.mkfifo(fifo)
+        with patch.object(Path, "open", side_effect=AssertionError("opened a FIFO")):
+            self.assertEqual(["unresolvable"], self._statuses(self._record(fifo.name)))
+
+    def test_read_permission_failure_is_undetermined_without_exposing_exception(self) -> None:
+        record = self._record(self.target.name, baselineFingerprint=self.baseline)
+        with patch.object(Path, "open", side_effect=PermissionError("private path and detail")):
+            row, = self.module.evidence_freshness(self.root, [record])
+        self.assertEqual("undetermined", row["status"])
+        self.assertTrue(row["reason"])
+        self.assertNotIn("private path and detail", row["reason"])
 
 
 if __name__ == "__main__":
