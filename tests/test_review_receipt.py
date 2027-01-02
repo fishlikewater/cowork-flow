@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import subprocess
 import sys
@@ -20,11 +21,15 @@ if str(SCRIPTS) not in sys.path:
 from services.review_receipt import (  # noqa: E402
     REVIEW_FILE,
     ReviewReceiptError,
+    build_incremental_review,
     read_review_receipts,
     receipt_binding_issue,
     submit_review_receipt,
 )
-from services.lifecycle_checks import compute_change_fingerprint  # noqa: E402
+from services.lifecycle_checks import (  # noqa: E402
+    capture_review_state,
+    compute_change_fingerprint,
+)
 from services.workflow_runtime import RuntimeContextError, RuntimeContextService  # noqa: E402
 from services import review_receipt  # noqa: E402
 from runtime.session_state import claim_active_task  # noqa: E402
@@ -1432,6 +1437,537 @@ print(json.dumps(receipt, ensure_ascii=False))
             f"runtime context {CONTEXT_ID!r} is not a cowork-check context",
             reason,
         )
+
+
+class ReviewIncrementalHandoffTest(unittest.TestCase):
+    """Reviewed-file snapshots and prior-fail handoff stay current and bounded."""
+
+    def setUp(self) -> None:
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self.root = Path(self._temp.name)
+        self.task_dir = (
+            self.root / ".cowork-flow" / "tasks" / "01-02-incremental"
+        )
+        self.task_dir.mkdir(parents=True)
+        (self.root / ".gitignore").write_text(
+            ".cowork-flow/\n", encoding="utf-8"
+        )
+        for relative, text in (
+            ("src/app.py", "amount = 1\n"),
+            ("src/same.py", "label = 'same'\n"),
+            ("src/removed.py", "obsolete = True\n"),
+        ):
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        self._git("init")
+        self._git("config", "user.name", "Review Test")
+        self._git("config", "user.email", "review@example.com")
+        self._git("add", "-A")
+        self._git("commit", "-m", "baseline")
+        self.baseline = self._git("rev-parse", "HEAD").strip()
+        self._write_task_meta(self.baseline)
+        (self.task_dir / "decision-anchor.md").write_text(
+            "## 目标\n\nKeep review provenance.\n\n"
+            "## 验收标准\n\n- [ ] AC-001: first behavior\n",
+            encoding="utf-8",
+        )
+        (self.task_dir / "implement.jsonl").write_text(
+            '{"type":"file","file":"src/app.py","reason":"behavior"}\n',
+            encoding="utf-8",
+        )
+        self._mutate_round_one()
+        self.service = RuntimeContextService(self.root)
+
+    def _git(self, *args: str) -> str:
+        environment = os.environ.copy()
+        for key in list(environment):
+            if key.startswith("GIT_CONFIG_"):
+                environment.pop(key)
+        result = subprocess.run(
+            ["git", *args],
+            cwd=self.root,
+            env=environment,
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(
+            0,
+            result.returncode,
+            msg=f"git {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}",
+        )
+        return result.stdout
+
+    def _write_task_meta(self, baseline: str) -> None:
+        (self.task_dir / "task.json").write_text(
+            json.dumps(
+                {
+                    "name": "01-02-incremental",
+                    "status": "in_progress",
+                    "dev_type": "backend",
+                    "meta": {
+                        "baselineCommit": baseline,
+                        "gateProfile": "strict",
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def _mutate_round_one(self) -> None:
+        (self.root / "src" / "app.py").write_text(
+            "amount = 2\n", encoding="utf-8"
+        )
+        (self.root / "src" / "same.py").write_text(
+            "label = 'changed'\n", encoding="utf-8"
+        )
+        (self.root / "src" / "removed.py").unlink()
+
+    def _digest(self, relative: str) -> str:
+        target = self.root / relative
+        if not target.exists():
+            return "absent"
+        return hashlib.sha256(target.read_bytes()).hexdigest()[:16]
+
+    def _checker_context(self, context_id: str, host_key: str) -> None:
+        self.service.initialize(
+            context_id,
+            _context(
+                self.task_dir,
+                runtime_context_id=context_id,
+                assignment={"allowed_context": []},
+            ),
+        )
+        self.service.bind(context_id, host_key)
+
+    def _sign_current(
+        self,
+        *,
+        result: str,
+        findings: list[dict] | None = None,
+        context_id: str = CONTEXT_ID,
+        host_key: str = "codex_test_session",
+    ) -> dict:
+        self._checker_context(context_id, host_key)
+        receipt = submit_review_receipt(
+            self.service,
+            self.task_dir,
+            context_id=context_id,
+            result=result,
+            findings=findings
+            if findings is not None
+            else [{"clause": "AC-001", "resolution": "open defect"}],
+            changed_fingerprint=compute_change_fingerprint(
+                self.root, self.task_dir
+            ),
+        )
+        self.service.close(context_id)
+        return receipt
+
+    def _append_legacy_receipt(
+        self, context_id: str, fingerprint: str, reviewed_files=None
+    ) -> dict:
+        """Append a complete legacy-shaped row to exercise degraded handoff.
+
+        The plain ledger cannot authenticate which process appended a fully
+        structured row; the documented ceiling still requires the named
+        checker context to have been genuinely bound for this task.
+        """
+        record = {
+            "schemaVersion": 1,
+            "id": "rr-legacy123456",
+            "result": "fail",
+            "findings": [{"clause": "AC-001", "resolution": "legacy failure"}],
+            "changedFingerprint": fingerprint,
+            "submittedAt": "2027-01-02T00:00:00Z",
+            "contextId": context_id,
+            "agentType": "cowork-check",
+            "bindingEvidence": "declared",
+        }
+        if reviewed_files is not None:
+            record["reviewedFiles"] = reviewed_files
+        with (self.task_dir / REVIEW_FILE).open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        return record
+
+    def test_formal_receipt_records_reviewed_files_snapshot(self) -> None:
+        before = compute_change_fingerprint(self.root, self.task_dir)
+        receipt = self._sign_current(result="fail")
+
+        expected = {
+            "src/app.py": self._digest("src/app.py"),
+            "src/same.py": self._digest("src/same.py"),
+            "src/removed.py": "absent",
+        }
+        self.assertEqual(expected, receipt["reviewedFiles"])
+        self.assertEqual([receipt], read_review_receipts(self.task_dir))
+        self.assertEqual(before, compute_change_fingerprint(self.root, self.task_dir))
+        self.assertEqual(before, receipt["changedFingerprint"])
+
+    def test_capture_review_state_returns_matching_fingerprint_and_files(self) -> None:
+        fingerprint, files, degraded = capture_review_state(
+            self.root, self.task_dir
+        )
+
+        self.assertFalse(degraded)
+        self.assertEqual(
+            compute_change_fingerprint(self.root, self.task_dir), fingerprint
+        )
+        self.assertEqual(self._digest("src/app.py"), files["src/app.py"])
+        self.assertEqual("absent", files["src/removed.py"])
+
+    def test_write_validation_rejects_snapshot_mismatch_for_same_fingerprint(self) -> None:
+        fingerprint = compute_change_fingerprint(self.root, self.task_dir)
+        _, files, _ = capture_review_state(self.root, self.task_dir)
+        stale = dict(files)
+        stale["src/app.py"] = "0" * 16
+
+        review_receipt._validate_current_review_state(
+            self.root, self.task_dir, fingerprint, files
+        )
+        with self.assertRaises(ReviewReceiptError) as caught:
+            review_receipt._validate_current_review_state(
+                self.root, self.task_dir, fingerprint, stale
+            )
+        self.assertEqual("REVIEW-RECEIPT-009", caught.exception.code)
+
+    def test_build_incremental_review_reports_prior_fail_and_repair_delta(self) -> None:
+        first = self._sign_current(result="fail")
+        (self.root / "src" / "app.py").write_text(
+            "amount = 3\n", encoding="utf-8"
+        )
+        (self.root / "src" / "extra.py").write_text(
+            "new = True\n", encoding="utf-8"
+        )
+        (self.root / "src" / "removed.py").write_text(
+            "obsolete = True\n", encoding="utf-8"
+        )
+        current = compute_change_fingerprint(self.root, self.task_dir)
+
+        previous = build_incremental_review(self.root, self.task_dir)
+
+        self.assertIsNotNone(previous)
+        self.assertEqual(first["id"], previous["receiptId"])
+        self.assertEqual(first["changedFingerprint"], previous["changedFingerprint"])
+        self.assertEqual(current, previous["currentFingerprint"])
+        self.assertEqual(first["findings"], previous["findings"])
+        self.assertEqual(first["reviewedFiles"], previous["reviewedFiles"])
+        self.assertTrue(previous["snapshotAvailable"])
+        self.assertFalse(previous["fullReviewRequired"])
+        self.assertEqual(["src/app.py"], previous["changedPaths"])
+        self.assertEqual(["src/same.py"], previous["unchangedPaths"])
+        self.assertEqual(["src/extra.py"], previous["addedPaths"])
+        self.assertEqual(["src/removed.py"], previous["removedPaths"])
+
+    def test_build_incremental_review_degrades_legacy_receipt_without_inventing_delta(self) -> None:
+        context_id = "rtx_legacy_checker"
+        self._checker_context(context_id, "codex_legacy_checker")
+        old_fingerprint = compute_change_fingerprint(self.root, self.task_dir)
+        self._append_legacy_receipt(context_id, old_fingerprint)
+        self.service.close(context_id)
+        (self.root / "src" / "app.py").write_text(
+            "amount = 4\n", encoding="utf-8"
+        )
+
+        previous = build_incremental_review(self.root, self.task_dir)
+
+        self.assertIsNotNone(previous)
+        self.assertEqual("rr-legacy123456", previous["receiptId"])
+        self.assertEqual(old_fingerprint, previous["changedFingerprint"])
+        self.assertFalse(previous["snapshotAvailable"])
+        self.assertTrue(previous["fullReviewRequired"])
+        self.assertIsNone(previous["reviewedFiles"])
+        for key in (
+            "changedPaths",
+            "unchangedPaths",
+            "addedPaths",
+            "removedPaths",
+        ):
+            self.assertNotIn(key, previous)
+
+    def test_build_incremental_review_rejects_invalid_or_foreign_receipts(self) -> None:
+        fingerprint = compute_change_fingerprint(self.root, self.task_dir)
+        self._append_legacy_receipt("rtx_missing", fingerprint)
+        self.assertIsNone(build_incremental_review(self.root, self.task_dir))
+
+        other_task = self.root / ".cowork-flow" / "tasks" / "other"
+        other_task.mkdir(parents=True)
+        other_id = "rtx_other_checker"
+        self.service.initialize(
+            other_id,
+            _context(
+                other_task,
+                runtime_context_id=other_id,
+                assignment={"allowed_context": []},
+            ),
+        )
+        self.service.bind(other_id, "codex_other")
+        self._append_legacy_receipt(other_id, fingerprint)
+        (self.root / "src" / "app.py").write_text(
+            "amount = 5\n", encoding="utf-8"
+        )
+        self.assertIsNone(build_incremental_review(self.root, self.task_dir))
+
+    def test_build_incremental_review_degrades_malformed_snapshot(self) -> None:
+        context_id = "rtx_malformed_snapshot"
+        self._checker_context(context_id, "codex_malformed")
+        old_fingerprint = compute_change_fingerprint(self.root, self.task_dir)
+        self._append_legacy_receipt(
+            context_id,
+            old_fingerprint,
+            reviewed_files={"../escape": "0" * 16},
+        )
+        self.service.close(context_id)
+        (self.root / "src" / "app.py").write_text(
+            "amount = 9\n", encoding="utf-8"
+        )
+
+        previous = build_incremental_review(self.root, self.task_dir)
+
+        self.assertIsNotNone(previous)
+        self.assertFalse(previous["snapshotAvailable"])
+        self.assertTrue(previous["fullReviewRequired"])
+        self.assertIsNone(previous["reviewedFiles"])
+        self.assertNotIn("changedPaths", previous)
+
+    def test_snapshot_paths_reject_windows_drive_forms(self) -> None:
+        digest = "0" * 16
+        for path in (
+            "C:/outside/file.py",
+            "C:outside/file.py",
+            "C:/",
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(
+                    review_receipt._valid_reviewed_files({path: digest})
+                )
+        self.assertTrue(
+            review_receipt._valid_reviewed_files(
+                {"src/app.py": digest, "deleted.py": "absent"}
+            )
+        )
+        self.assertTrue(review_receipt._valid_reviewed_files({}))
+
+    def test_build_incremental_review_ignores_handwritten_minimal_fail_line(
+        self,
+    ) -> None:
+        context_id = "rtx_handwritten_minimal"
+        self._checker_context(context_id, "codex_handwritten")
+        old_fingerprint = compute_change_fingerprint(self.root, self.task_dir)
+        self.service.close(context_id)
+        with (self.task_dir / REVIEW_FILE).open("a", encoding="utf-8") as handle:
+            handle.write(
+                json.dumps(
+                    {
+                        "id": "rr-handwritten-minimal",
+                        "result": "fail",
+                        "changedFingerprint": old_fingerprint,
+                        "contextId": context_id,
+                    }
+                )
+                + "\n"
+            )
+        (self.root / "src" / "app.py").write_text(
+            "amount = 9\n", encoding="utf-8"
+        )
+
+        self.assertIsNone(build_incremental_review(self.root, self.task_dir))
+
+    def test_build_incremental_review_ignores_each_missing_envelope_field(
+        self,
+    ) -> None:
+        context_id = "rtx_incomplete_rows"
+        self._checker_context(context_id, "codex_incomplete_rows")
+        old_fingerprint = compute_change_fingerprint(self.root, self.task_dir)
+        self.service.close(context_id)
+        complete = {
+            "schemaVersion": 1,
+            "id": "rr-incomplete-proof",
+            "result": "fail",
+            "findings": [{"clause": "AC-001", "resolution": "open defect"}],
+            "changedFingerprint": old_fingerprint,
+            "submittedAt": "2027-01-02T00:00:00Z",
+            "contextId": context_id,
+            "agentType": "cowork-check",
+            "bindingEvidence": "declared",
+        }
+        with (self.task_dir / REVIEW_FILE).open("a", encoding="utf-8") as handle:
+            for field in (
+                "schemaVersion",
+                "id",
+                "findings",
+                "submittedAt",
+                "contextId",
+                "agentType",
+                "bindingEvidence",
+            ):
+                incomplete = dict(complete)
+                del incomplete[field]
+                handle.write(json.dumps(incomplete) + "\n")
+        (self.root / "src" / "app.py").write_text(
+            "amount = 10\n", encoding="utf-8"
+        )
+
+        self.assertIsNone(build_incremental_review(self.root, self.task_dir))
+
+    def test_build_incremental_review_ignores_handwritten_line_after_formal(
+        self,
+    ) -> None:
+        context_id = "rtx_handwritten_later"
+        self._checker_context(context_id, "codex_handwritten_later")
+        self.service.close(context_id)
+        formal = self._sign_current(result="fail")
+        with (self.task_dir / REVIEW_FILE).open("a", encoding="utf-8") as handle:
+            handle.write(
+                json.dumps(
+                    {
+                        "id": "rr-handwritten-later",
+                        "result": "fail",
+                        "findings": [
+                            {"clause": "FAKE", "resolution": "forged handoff"}
+                        ],
+                        "changedFingerprint": formal["changedFingerprint"],
+                        "contextId": context_id,
+                    }
+                )
+                + "\n"
+            )
+        (self.root / "src" / "app.py").write_text(
+            "amount = 9\n", encoding="utf-8"
+        )
+
+        previous = build_incremental_review(self.root, self.task_dir)
+
+        self.assertIsNotNone(previous)
+        self.assertEqual(formal["id"], previous["receiptId"])
+        self.assertEqual(formal["findings"], previous["findings"])
+
+    def test_build_incremental_review_treats_empty_snapshot_as_valid(self) -> None:
+        (self.root / "src" / "app.py").write_text(
+            "amount = 1\n", encoding="utf-8"
+        )
+        (self.root / "src" / "same.py").write_text(
+            "label = 'same'\n", encoding="utf-8"
+        )
+        (self.root / "src" / "removed.py").write_text(
+            "obsolete = True\n", encoding="utf-8"
+        )
+        first = self._sign_current(result="fail")
+        self.assertEqual({}, first["reviewedFiles"])
+        (self.root / "src" / "app.py").write_text(
+            "amount = 2\n", encoding="utf-8"
+        )
+        (self.root / "src" / "extra.py").write_text(
+            "new = True\n", encoding="utf-8"
+        )
+
+        previous = build_incremental_review(self.root, self.task_dir)
+
+        self.assertIsNotNone(previous)
+        self.assertTrue(previous["snapshotAvailable"])
+        self.assertFalse(previous["fullReviewRequired"])
+        self.assertEqual({}, previous["reviewedFiles"])
+        self.assertEqual([], previous["changedPaths"])
+        self.assertEqual(["src/app.py", "src/extra.py"], previous["addedPaths"])
+        self.assertEqual([], previous["removedPaths"])
+        self.assertEqual([], previous["unchangedPaths"])
+
+    def test_build_incremental_review_handles_non_file_fingerprint_change(self) -> None:
+        first = self._sign_current(result="fail")
+        anchor = self.task_dir / "decision-anchor.md"
+        anchor.write_text(
+            anchor.read_text(encoding="utf-8").replace(
+                "first behavior", "changed behavior"
+            ),
+            encoding="utf-8",
+        )
+
+        previous = build_incremental_review(self.root, self.task_dir)
+
+        self.assertIsNotNone(previous)
+        self.assertNotEqual(
+            first["changedFingerprint"], previous["currentFingerprint"]
+        )
+        self.assertTrue(previous["snapshotAvailable"])
+        self.assertEqual([], previous["changedPaths"])
+        self.assertEqual([], previous["addedPaths"])
+        self.assertEqual([], previous["removedPaths"])
+        self.assertEqual(
+            sorted(first["reviewedFiles"]), previous["unchangedPaths"]
+        )
+
+    def test_build_incremental_review_skips_later_foreign_fail_receipt(self) -> None:
+        first = self._sign_current(result="fail")
+        other_task = self.root / ".cowork-flow" / "tasks" / "other"
+        other_task.mkdir(parents=True)
+        other_id = "rtx_other_checker"
+        self.service.initialize(
+            other_id,
+            _context(
+                other_task,
+                runtime_context_id=other_id,
+                assignment={"allowed_context": []},
+            ),
+        )
+        self.service.bind(other_id, "codex_other")
+        self._append_legacy_receipt(other_id, first["changedFingerprint"])
+        (self.root / "src" / "app.py").write_text(
+            "amount = 5\n", encoding="utf-8"
+        )
+
+        previous = build_incremental_review(self.root, self.task_dir)
+
+        self.assertIsNotNone(previous)
+        self.assertEqual(first["id"], previous["receiptId"])
+        self.assertEqual(["src/app.py"], previous["changedPaths"])
+
+    def test_build_incremental_review_ignores_pass_and_same_fingerprint_fail(self) -> None:
+        self._sign_current(result="pass")
+        self.assertIsNone(build_incremental_review(self.root, self.task_dir))
+        (self.root / "src" / "app.py").write_text(
+            "amount = 6\n", encoding="utf-8"
+        )
+        self._sign_current(
+            result="fail",
+            context_id="rtx_second_checker",
+            host_key="codex_second_checker",
+        )
+        self.assertIsNone(build_incremental_review(self.root, self.task_dir))
+
+    def test_degraded_git_snapshot_omits_snapshot_and_requires_full_review(self) -> None:
+        first = self._sign_current(result="fail")
+        self._write_task_meta("not-a-real-baseline")
+        (self.root / "src" / "app.py").write_text(
+            "amount = 7\n", encoding="utf-8"
+        )
+
+        previous = build_incremental_review(self.root, self.task_dir)
+
+        self.assertIsNotNone(previous)
+        self.assertEqual(first["id"], previous["receiptId"])
+        self.assertFalse(previous["snapshotAvailable"])
+        self.assertTrue(previous["fullReviewRequired"])
+        self.assertNotIn("changedPaths", previous)
+
+        # A receipt signed while the git snapshot is degraded carries no
+        # reviewedFiles field, so the next round cannot mistake it for a
+        # complete file snapshot.
+        next_fingerprint = compute_change_fingerprint(self.root, self.task_dir)
+        _, _, degraded = capture_review_state(self.root, self.task_dir)
+        self.assertTrue(degraded)
+        (self.root / "src" / "app.py").write_text(
+            "amount = 8\n", encoding="utf-8"
+        )
+        self._sign_current(
+            result="fail",
+            context_id="rtx_degraded_checker",
+            host_key="codex_degraded",
+        )
+        latest = read_review_receipts(self.task_dir)[-1]
+        self.assertNotIn("reviewedFiles", latest)
+        self.assertNotEqual(next_fingerprint, latest["changedFingerprint"])
 
 
 if __name__ == "__main__":

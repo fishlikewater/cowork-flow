@@ -31,7 +31,11 @@ from runtime.session_state import (
     sessions_dir,
     subagent_contexts_dir,
 )
-from services.review_receipt import ReviewReceiptError, submit_review_receipt
+from services.review_receipt import (
+    ReviewReceiptError,
+    build_incremental_review,
+    submit_review_receipt,
+)
 from services.workflow_runtime import (
     ALL_PATHS,
     RuntimeContextError,
@@ -319,6 +323,13 @@ def cmd_init(args: argparse.Namespace) -> int:
         agent_type=agent_type,
         dispatch_kind=dispatch_kind,
     )
+    if agent_type == "cowork-check" and task_dir:
+        task_path = Path(task_dir)
+        if not task_path.is_absolute():
+            task_path = repo_root / task_path
+        previous = build_incremental_review(repo_root, task_path)
+        if previous is not None:
+            context["assignment"]["previousReview"] = previous
     try:
         initialized = RuntimeContextService(repo_root).initialize(
             runtime_context_id,
@@ -504,6 +515,12 @@ def cmd_prompt(args: argparse.Namespace) -> int:
         lines.append(f"Slice: {slice_name or '(unnamed)'}")
         if owned:
             lines.append(f"Owned paths: {', '.join(owned)}")
+    if isinstance(assignment.get("previousReview"), dict):
+        lines.append(
+            "Incremental review: read assignment.previousReview through "
+            "`subagent status` and verify prior findings and the repair delta "
+            "before judging; it is navigation only, not current proof."
+        )
     task_dir = str(context.get("task_dir") or "")
     siblings = (
         RuntimeContextService(repo_root).parallel_candidates(

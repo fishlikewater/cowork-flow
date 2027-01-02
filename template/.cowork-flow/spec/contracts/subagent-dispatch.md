@@ -198,16 +198,57 @@ An unversioned note cannot hide earlier current-version research from handoff
 validation. A changed fingerprint is necessary for re-review, not proof that
 the reported defect was repaired; the independent checker must verify that.
 
-**Ceiling:** this makes "a bound checker context exists" machine-checkable. It
-does not defend against a forged runtime record — writing
-`.cowork-flow/.runtime/**` is out of scope here and would need a signed or
-externally rooted record, which is a separate contract.
+### Failure follow-up handoff
+
+Current receipts record an optional `reviewedFiles` content-digest snapshot of
+the baseline-relative changed files. The digest map and fingerprint are
+captured in the same read while the ledger lock is held; the pre-append
+recheck recomputes both the fingerprint and the snapshot, so either moving
+refuses the write with `REVIEW-RECEIPT-009`. A degraded Git snapshot or an
+older receipt has no `reviewedFiles`, and that absence must never be treated
+as an empty or complete file snapshot.
+
+When the latest bound valid receipt for the task is `fail` and the current
+fingerprint differs, `subagent init --agent-type cowork-check` writes a
+read-only `assignment.previousReview` containing `receiptId`,
+`changedFingerprint`, `currentFingerprint`, `findings`, `reviewedFiles`,
+`snapshotAvailable`, and `fullReviewRequired`. Only when a well-formed
+snapshot and a non-degraded capture are both available does it add
+`changedPaths`, `unchangedPaths`, `addedPaths`, and `removedPaths`; otherwise
+it omits every delta key and requires full review. Unbound, cross-task,
+structurally incomplete hand-written rows that lack the receipt shape
+(`schemaVersion`, `id`, `findings`, `submittedAt`, `contextId`, `agentType`,
+`bindingEvidence`), same-fingerprint, pass, or no-history cases produce no
+incremental handoff; `pass` and no history keep the existing flow. General
+gate reads remain tolerant of legacy minimal receipt lines; incremental
+navigation requires a complete structured row. Because the ledger is a plain
+file, "formal" here means that structure plus a genuinely bound same-task
+checker context, not proof of which process appended the line.
+
+The handoff is navigation only and never proof of current correctness. The
+checker independently verifies every prior finding against the current diff,
+source, and current-fingerprint raw evidence; an unchanged path does not
+resolve a finding, and prior conclusions or test results are not current
+proof. It then judges every acceptance criterion, applicable spec,
+cross-module counterexample, and raw evidence for the current version. The
+prompt contains only a static pointer to `previousReview`; the snapshot and
+findings stay in structured assignment data and are never interpolated into
+prompt text.
+
+**Ceiling:** this makes "a bound checker context exists" and "the handoff row
+has the complete receipt shape" machine-checkable. It does not defend against
+a forged runtime record or a complete imitation of a structured receipt row
+under an actually bound checker context — writing
+`.cowork-flow/.runtime/**` or rewriting the plain receipt ledger is outside
+this file-integrity boundary and would need a signed or externally rooted
+record, which is a separate contract.
 
 ## Specialist Evidence Handoff
 
 Parallel review reuses the existing runtime evidence rail; it adds no separate
-review file, receipt format, or standalone review gate. It also adds no new
-receipt fields or scheduler. The existing
+review file, receipt format, or standalone review gate. It adds only the
+optional reviewedFiles digest snapshot to formal receipts; it adds no separate
+receipt schema or scheduler. The existing
 receipt submission path enforces the declared research handoff and the
 same-task work closure with `REVIEW-RECEIPT-010`; completion re-checks every
 runtime context of the task with `LIFECYCLE-REVIEW-007`; a duplicate signature

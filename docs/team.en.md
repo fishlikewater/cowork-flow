@@ -55,6 +55,7 @@ When several people, branches, or worktrees use cowork-flow together, task state
   not bind itself as the checker or sign on its behalf. Skipping specialist research on a single-dimension task never
   skips this independent checker dispatch. Runtime checks binding, one receipt per context, fingerprint, declared
   handoff, and closure; it does not automatically prove dispatch origin.
+- Failure follow-up review: when the checker assignment has `previousReview`, use it as navigation, not current proof. First, independently verify every prior finding against the current diff/source and current-fingerprint raw evidence; unresolved or unverifiable findings block a pass, then independently judge every AC, applicable spec, and counterexample. changed/added/removed paths focus affected behavior and regression evidence; unchanged paths, prior conclusions, and prior test results are not current proof. `currentFingerprint` must still match the checkout and evidence, and plan/spec/acceptance changes still need current review. If the snapshot is missing, do not infer a delta and perform a full review; without previousReview keep the existing full-review flow.
 - Three decisions and example: reuse a trustworthy raw result with exit code 0, no required item skipped, no contrary
   evidence, and the same task, frozen version, and execution conditions instead of rerunning it; rerun when a log is
   missing or replaced, conditions differ, coverage is insufficient, the result is unstable, or an independent retest is

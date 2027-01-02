@@ -633,9 +633,23 @@ class ParallelReviewSkillContractTest(unittest.TestCase):
             "do not dispatch another checker because a message claims the receipt is missing",
             "A written `fail` requires resolving findings before a new review",
             "Only a verified refusal with no written receipt permits retrying the same bound checker",
+            "Prior failed review",
+            "assignment.previousReview",
+            "snapshotAvailable",
+            "independently check every prior finding against the current diff/source and raw evidence for the current frozen `changeFingerprint`",
+            "changed, added, and removed paths",
+            "An unchanged path does not resolve a finding",
+            "prior conclusions or test results are not current proof",
+            "currentFingerprint",
+            "If `snapshotAvailable` is false, do not infer a delta and perform the full review",
+            "If `previousReview` is absent, keep the existing full-review flow",
         )
         missing = [marker for marker in required_markers if marker not in normalized]
         self.assertEqual([], missing, f"missing frozen review handoff rules: {missing}")
+        self.assertLess(
+            normalized.index("independently check every prior finding"),
+            normalized.index("Then independently judge every acceptance criterion"),
+        )
 
     def test_windows_review_note_preserves_recorded_workdir(self) -> None:
         powershell = shutil.which("pwsh") or shutil.which("powershell")
@@ -903,6 +917,12 @@ class ParallelReviewSkillContractTest(unittest.TestCase):
             "coverage, and accessible artifacts (including failures and skips)",
             "If the assignment names another executor for a required command, do not run that command yourself",
             "never rerun it for corroboration",
+            "assignment.previousReview",
+            "verify each prior finding against current raw evidence",
+            "changed/added/removed",
+            "Treat the prior receipt and unchanged paths as navigation only",
+            "a missing snapshot requires full review",
+            "an absent previousReview keeps the existing full-review flow",
         )
         missing = [marker for marker in required_markers if marker not in normalized]
         self.assertEqual([], missing, f"missing checker handoff rules: {missing}")
@@ -922,7 +942,7 @@ class ParallelReviewSkillContractTest(unittest.TestCase):
         contract_markers = (
             "Parallel review reuses the existing runtime evidence rail; it adds no "
             "separate review file, receipt format, or standalone review gate.",
-            "It also adds no new receipt fields or scheduler.",
+            "It adds only the optional reviewedFiles digest snapshot to formal receipts; it adds no separate receipt schema or scheduler.",
             "is workflow guidance for command execution ownership, not automatic command deduplication.",
             "The runtime enforces structured research handoff and one final receipt per task fingerprint.",
             "`cowork-research` specialists deliver evidence only, never a pass/fail "
@@ -956,6 +976,15 @@ class ParallelReviewSkillContractTest(unittest.TestCase):
             "REVIEW-RECEIPT-010",
             "LIFECYCLE-REVIEW-007",
             "LIFECYCLE-REVIEW-006",
+            "optional `reviewedFiles` content-digest snapshot",
+            "`previousReview`",
+            "`snapshotAvailable`",
+            "`fullReviewRequired`",
+            "`changedPaths`",
+            "`unchangedPaths`",
+            "`addedPaths`",
+            "`removedPaths`",
+            "never proof of current correctness",
         )
         missing = [
             marker for marker in contract_markers if marker not in contract_normalized
@@ -991,6 +1020,12 @@ class ParallelReviewSkillContractTest(unittest.TestCase):
             "不自动证明派发来源",
             "无必需项被跳过",
             "无相反证据",
+            "失败后增量复核",
+            "逐项核验上轮 finding",
+            "未解决或无法核实",
+            "unchanged 路径、旧结论和旧测试都不是当前证明",
+            "快照缺失时不得推导 delta",
+            "没有 previousReview 时保持完整复核流程",
         )
         missing_zh = [marker for marker in zh_markers if marker not in zh_normalized]
         self.assertEqual([], missing_zh, f"missing zh team rules: {missing_zh}")
@@ -1027,6 +1062,12 @@ class ParallelReviewSkillContractTest(unittest.TestCase):
             "it does not automatically prove dispatch origin",
             "no required item skipped",
             "no contrary evidence",
+            "Failure follow-up review",
+            "independently verify every prior finding",
+            "current-fingerprint raw evidence",
+            "unchanged paths, prior conclusions, and prior test results are not current proof",
+            "do not infer a delta",
+            "without previousReview",
         )
         missing_en = [marker for marker in en_markers if marker not in en_normalized]
         self.assertEqual([], missing_en, f"missing en team rules: {missing_en}")

@@ -340,9 +340,22 @@ def compute_change_fingerprint(repo_root: Path, task_dir: Path) -> str:
     to the change set: `.cowork-flow/**` is gitignored, so a rewritten
     requirement or a widened scope would otherwise be invisible.
     """
+    return capture_review_state(repo_root, task_dir)[0]
+
+
+def capture_review_state(
+    repo_root: Path, task_dir: Path
+) -> tuple[str, dict[str, str], bool]:
+    """Capture the change fingerprint and its reviewed-file digests together.
+
+    The returned map contains only baseline-relative changed files that carry
+    content (or the explicit digest ``absent`` for a deleted tracked file).
+    ``degraded`` is true when Git could not provide a complete baseline diff;
+    callers must not present that partial map as a complete reviewed snapshot.
+    """
     repo_root = Path(repo_root).resolve()
     task_dir = Path(task_dir).resolve()
-    changed, _degraded = task_changed_paths(repo_root, task_dir)
+    changed, degraded = task_changed_paths(repo_root, task_dir)
     paths = {
         path: _content_digest(repo_root, path)
         for path in sorted(
@@ -402,7 +415,8 @@ def compute_change_fingerprint(repo_root: Path, task_dir: Path) -> str:
         ensure_ascii=False,
         sort_keys=True,
     )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+    fingerprint = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+    return fingerprint, paths, degraded
 
 
 def _file_digest(path: Path) -> str:

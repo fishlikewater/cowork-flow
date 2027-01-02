@@ -83,6 +83,27 @@ def _validated_fingerprint(
     return fingerprint
 
 
+def _valid_reviewed_files(value: Any) -> bool:
+    """Whether a receipt carries a complete, well-shaped file snapshot."""
+    if not isinstance(value, dict):
+        return False
+    for path, digest in value.items():
+        if not isinstance(path, str) or not path or path != path.strip():
+            return False
+        if path.startswith("/") or "\\" in path or ":" in path:
+            return False
+        if any(part in ("", ".", "..") for part in path.split("/")):
+            return False
+        if not isinstance(digest, str):
+            return False
+        if digest != "absent" and not (
+            len(digest) == 16
+            and all(character in "0123456789abcdef" for character in digest)
+        ):
+            return False
+    return True
+
+
 def _reject_nonstandard_constant(value: str) -> None:
     raise ValueError(f"non-standard JSON constant {value!r}")
 
@@ -247,6 +268,14 @@ def submit_review_receipt(
             contexts = runtime_service.list_contexts(task_dir=str(task_dir))
             _validate_declared_research(contexts, context, fingerprint)
             _validate_task_work_closed(contexts)
+            captured_fingerprint, reviewed_files, degraded = (
+                _capture_review_state(runtime_service.repo_root, task_dir)
+            )
+            if captured_fingerprint != fingerprint:
+                raise ReviewReceiptError(
+                    "REVIEW-RECEIPT-009",
+                    "changed fingerprint does not match the current task change set",
+                )
             receipt = {
                 "schemaVersion": SCHEMA_VERSION,
                 "id": f"rr-{uuid.uuid4().hex[:12]}",
@@ -258,6 +287,8 @@ def submit_review_receipt(
                 "agentType": context.get("agent_type"),
                 "bindingEvidence": binding_evidence,
             }
+            if not degraded:
+                receipt["reviewedFiles"] = reviewed_files
             host_path = runtime_service._session_path(context["bound_context_key"])
             with runtime_service.state_store.lock(host_path):
                 if not runtime_service.owns_host_session(context):
@@ -267,10 +298,11 @@ def submit_review_receipt(
                 _append_unique_receipt(
                     path,
                     receipt,
-                    before_write=lambda: _validate_current_fingerprint(
+                    before_write=lambda: _validate_current_review_state(
                         runtime_service.repo_root,
                         task_dir,
                         fingerprint,
+                        reviewed_files if not degraded else None,
                     ),
                 )
             return receipt
@@ -387,6 +419,112 @@ def _validate_current_fingerprint(
             "REVIEW-RECEIPT-009",
             "changed fingerprint does not match the current task change set",
         )
+
+
+def _capture_review_state(
+    repo_root: Path, task_dir: Path
+) -> tuple[str, dict[str, str], bool]:
+    from services.lifecycle_checks import capture_review_state
+
+    return capture_review_state(repo_root, task_dir)
+
+
+def _validate_current_review_state(
+    repo_root: Path,
+    task_dir: Path,
+    fingerprint: str,
+    reviewed_files: dict[str, str] | None,
+) -> None:
+    """Refuse when either the fingerprint or its file snapshot moved."""
+    current_fingerprint, current_files, degraded = _capture_review_state(
+        repo_root, task_dir
+    )
+    if current_fingerprint != fingerprint:
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-009",
+            "changed fingerprint does not match the current task change set",
+        )
+    if reviewed_files is not None and (
+        degraded or current_files != reviewed_files
+    ):
+        raise ReviewReceiptError(
+            "REVIEW-RECEIPT-009",
+            "reviewed file snapshot changed before the receipt was written",
+        )
+
+
+def build_incremental_review(
+    repo_root: Path, task_dir: Path
+) -> dict[str, Any] | None:
+    """Describe the latest bound fail receipt's delta to the current version.
+
+    Read-only. A pass, no prior bound fail, an unchanged fingerprint, a missing
+    or malformed snapshot, or a degraded Git capture yields either ``None`` or
+    an explicit ``fullReviewRequired`` fallback with no fabricated delta.
+    """
+    repo_root = Path(repo_root).resolve()
+    task_dir = Path(task_dir).resolve()
+    service = RuntimeContextService(repo_root)
+    ledger = task_dir / REVIEW_FILE
+    try:
+        with service.state_store.lock(ledger):
+            records = _parse_receipts(_read_ledger(ledger))
+            latest = None
+            for record in reversed(records):
+                if not _structured_receipt(record):
+                    continue
+                if receipt_binding_issue(repo_root, task_dir, record) is not None:
+                    continue
+                latest = record
+                break
+            if latest is None or latest.get("result") != "fail":
+                return None
+            previous_fingerprint = str(latest.get("changedFingerprint") or "").strip()
+            current_fingerprint, current_files, degraded = _capture_review_state(
+                repo_root, task_dir
+            )
+            if not previous_fingerprint or previous_fingerprint == current_fingerprint:
+                return None
+            second_fingerprint, second_files, second_degraded = (
+                _capture_review_state(repo_root, task_dir)
+            )
+            if (
+                second_fingerprint != current_fingerprint
+                or second_files != current_files
+                or second_degraded != degraded
+            ):
+                return None
+    except (OSError, UnicodeDecodeError, StateStoreError):
+        return None
+
+    findings = latest.get("findings")
+    findings = findings if isinstance(findings, list) else []
+    raw_snapshot = latest.get("reviewedFiles")
+    snapshot = raw_snapshot if _valid_reviewed_files(raw_snapshot) else None
+    snapshot_available = snapshot is not None and not degraded
+    previous: dict[str, Any] = {
+        "receiptId": latest["id"],
+        "changedFingerprint": previous_fingerprint,
+        "currentFingerprint": current_fingerprint,
+        "findings": findings,
+        "reviewedFiles": snapshot,
+        "snapshotAvailable": snapshot_available,
+        "fullReviewRequired": not snapshot_available,
+    }
+    if snapshot_available:
+        previous["changedPaths"] = sorted(
+            path
+            for path in set(current_files) & set(snapshot)
+            if current_files[path] != snapshot[path]
+        )
+        previous["unchangedPaths"] = sorted(
+            path
+            for path in set(current_files) & set(snapshot)
+            if current_files[path] == snapshot[path]
+        )
+        previous["addedPaths"] = sorted(set(current_files) - set(snapshot))
+        previous["removedPaths"] = sorted(set(snapshot) - set(current_files))
+    return previous
 
 
 def _require_closed(context: dict[str, Any], description: str) -> None:
@@ -610,6 +748,34 @@ def _valid_receipt(record: dict[str, Any]) -> bool:
         record.get("result") in RESULTS
         and isinstance(record.get("changedFingerprint"), str)
         and bool(record["changedFingerprint"].strip())
+    )
+
+
+def _structured_receipt(record: dict[str, Any]) -> bool:
+    """Whether the ledger row carries the complete structured receipt shape.
+
+    Gate reads stay tolerant of legacy minimal lines. Incremental handoff only
+    navigates from complete structured rows, so an ad-hoc minimal fail line
+    cannot supply findings or a snapshot. The plain ledger cannot authenticate
+    who appended a fully shaped row; `receipt_binding_issue` still requires the
+    named checker context to exist and have been bound for this task.
+    """
+    findings = record.get("findings")
+    return (
+        _valid_receipt(record)
+        and type(record.get("schemaVersion")) is int
+        and record["schemaVersion"] == SCHEMA_VERSION
+        and isinstance(record.get("id"), str)
+        and bool(record["id"].strip())
+        and isinstance(findings, list)
+        and all(isinstance(item, dict) for item in findings)
+        and isinstance(record.get("submittedAt"), str)
+        and bool(record["submittedAt"].strip())
+        and isinstance(record.get("contextId"), str)
+        and bool(record["contextId"].strip())
+        and record.get("agentType") == REQUIRED_AGENT_TYPE
+        and record.get("bindingEvidence")
+        in (BINDING_EVIDENCE_SESSION_KEY, BINDING_EVIDENCE_DECLARED)
     )
 
 

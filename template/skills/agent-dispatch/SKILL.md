@@ -58,7 +58,13 @@ Use this Skill only inside fixed subagents such as `cowork-implement`,
   every acceptance criterion and applicable spec against the current diff and
   applicable requirements, including cross-module counterexamples; report the
   specific uncovered requirement when tests pass but leave a business
-  counterexample or required assertion unproved. Only one bound `cowork-check`
+  counterexample or required assertion unproved. When
+  `assignment.previousReview` is present, verify each prior finding against current raw
+  evidence, inspect changed/added/removed affected behavior and the current
+  spec/anchor scope, then still judge every acceptance criterion and applicable
+  spec. Treat the prior receipt and unchanged paths as navigation only, never
+  as current proof; a missing snapshot requires full review, and an absent
+  previousReview keeps the existing full-review flow. Only one bound `cowork-check`
   signs the complete round via `subagent check-review`; missing, conflicting,
   stale, or mismatched-fingerprint evidence must be supplemented or block, and
   any changed version must be re-frozen with affected evidence refreshed
